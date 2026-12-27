@@ -2,7 +2,9 @@ package orderhttp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"regexp"
 
 	paymentpresenter "github.com/dujiao-next/internal/modules/payment/transport/presenter"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 )
 
 // OrderCreateService 订单创建端口。
@@ -56,8 +59,36 @@ type OrderPaymentCreator interface {
 	CreatePayment(input CreatePaymentInput) (*CreatePaymentResult, error)
 }
 
+// CheckoutQuoteRequest 兼容不携带预览的旧客户端。显式 null、缺少其中一项或非字符串均须拒绝。
+type CheckoutQuoteRequest struct {
+	ExpectedTotalAmount json.RawMessage `json:"expected_total_amount,omitempty"`
+	ExpectedCurrency    json.RawMessage `json:"expected_currency,omitempty"`
+}
+
+var (
+	quoteAmountPattern   = regexp.MustCompile(`^(0|[1-9][0-9]{0,17})[.][0-9]{2}$`)
+	quoteCurrencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
+)
+
+func (req CheckoutQuoteRequest) parse() (*orderdomain.CheckoutQuote, bool) {
+	if req.ExpectedTotalAmount == nil && req.ExpectedCurrency == nil {
+		return nil, true
+	}
+	var amount, currency string
+	if json.Unmarshal(req.ExpectedTotalAmount, &amount) != nil || !quoteAmountPattern.MatchString(amount) ||
+		json.Unmarshal(req.ExpectedCurrency, &currency) != nil || !quoteCurrencyPattern.MatchString(currency) {
+		return nil, false
+	}
+	value, err := decimal.NewFromString(amount)
+	if err != nil {
+		return nil, false
+	}
+	return &orderdomain.CheckoutQuote{TotalAmount: money.FromDecimal(value), Currency: currency}, true
+}
+
 // CreateOrderAndPayRequest 创建订单并发起支付请求
 type CreateOrderAndPayRequest struct {
+	CheckoutQuoteRequest
 	Items               []OrderItemRequest      `json:"items" binding:"required"`
 	CouponCode          string                  `json:"coupon_code"`
 	AffiliateCode       string                  `json:"affiliate_code"`
@@ -69,6 +100,7 @@ type CreateOrderAndPayRequest struct {
 
 // CreateGuestOrderAndPayRequest 游客创建订单并发起支付请求
 type CreateGuestOrderAndPayRequest struct {
+	CheckoutQuoteRequest
 	Email               string                            `json:"email" binding:"required"`
 	OrderPassword       string                            `json:"order_password" binding:"required"`
 	Items               []OrderItemRequest                `json:"items" binding:"required"`
@@ -172,8 +204,14 @@ func (h *CreateHandler) CreateOrderAndPay(c *gin.Context) {
 		ginutil.RespondBindError(c, err)
 		return
 	}
+	quote, ok := req.parse()
+	if !ok {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_quote_invalid", nil)
+		return
+	}
 
 	order, err := h.orders.CreateOrder(CreateOrderInput{
+		ExpectedQuote:       quote,
 		UserID:              uid,
 		Tenant:              tenantFromRequest(c),
 		Items:               mapOrderItems(req.Items),
@@ -209,11 +247,17 @@ func (h *CreateHandler) CreateGuestOrderAndPay(c *gin.Context) {
 		ginutil.RespondBindError(c, err)
 		return
 	}
+	quote, ok := req.parse()
+	if !ok {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_quote_invalid", nil)
+		return
+	}
 	if !h.verifyGuestCreateCaptcha(c, req.CaptchaPayload) {
 		return
 	}
 
 	order, err := h.orders.CreateGuestOrder(CreateGuestOrderInput{
+		ExpectedQuote:       quote,
 		Email:               req.Email,
 		OrderPassword:       req.OrderPassword,
 		Locale:              i18n.ResolveLocale(c),

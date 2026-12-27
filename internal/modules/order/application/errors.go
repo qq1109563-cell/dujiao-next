@@ -12,6 +12,7 @@ var (
 	ErrInvalidEmail               = errors.New("invalid email")
 	ErrInvalidOrderItem           = productdomain.ErrPurchaseQuantityInvalid
 	ErrInvalidOrderAmount         = errors.New("invalid order amount")
+	ErrOrderQuoteChanged          = errors.New("order quote changed")
 	ErrOrderCurrencyMismatch      = errors.New("order currency mismatch")
 	ErrOrderNotFound              = resellercontract.ErrOrderNotFound
 	ErrOrderCreateFailed          = errors.New("order create failed")

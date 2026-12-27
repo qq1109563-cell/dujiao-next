@@ -7,6 +7,12 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 )
 
+// CheckoutQuote 是顾客确认的结算预览。它仅用于比对，不能作为订单定价依据。
+type CheckoutQuote struct {
+	TotalAmount money.Amount
+	Currency    string
+}
+
 // Order 订单表
 type Order struct {
 	ID                      uint         `gorm:"primarykey" json:"id"`                                                             // 主键

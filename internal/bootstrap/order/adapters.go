@@ -347,6 +347,7 @@ type orderCreateAdapter struct {
 
 func (a orderCreateAdapter) CreateOrder(input ordertransport.CreateOrderInput) (*orderdomain.Order, error) {
 	order, err := a.orders.CreateOrder(orderapp.CreateOrderInput{
+		ExpectedQuote:       input.ExpectedQuote,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
 		Items:               mapServiceOrderItems(input.Items),
@@ -361,6 +362,7 @@ func (a orderCreateAdapter) CreateOrder(input ordertransport.CreateOrderInput) (
 
 func (a orderCreateAdapter) CreateGuestOrder(input ordertransport.CreateGuestOrderInput) (*orderdomain.Order, error) {
 	order, err := a.orders.CreateGuestOrder(orderapp.CreateGuestOrderInput{
+		ExpectedQuote:       input.ExpectedQuote,
 		Email:               input.Email,
 		OrderPassword:       input.OrderPassword,
 		Locale:              input.Locale,
@@ -524,6 +526,7 @@ func mapOrderTransportError(err error) error {
 		{walletcontract.ErrNotSupportedForGuest, ordertransport.ErrWalletNotSupportedForGuest},
 		{orderapp.ErrProductSKURequired, ordertransport.ErrProductSKURequired},
 		{orderapp.ErrInvalidOrderAmount, ordertransport.ErrInvalidOrderAmount},
+		{orderapp.ErrOrderQuoteChanged, ordertransport.ErrOrderQuoteChanged},
 		{orderapp.ErrGuestEmailRequired, ordertransport.ErrGuestEmailRequired},
 		{orderapp.ErrGuestPasswordRequired, ordertransport.ErrGuestPasswordRequired},
 		{orderapp.ErrGuestPasswordTooShort, ordertransport.ErrGuestPasswordTooShort},

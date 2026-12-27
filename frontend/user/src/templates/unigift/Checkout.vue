@@ -31,7 +31,7 @@ const {
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents,
   requiresOnlineChannel, paymentChannels, selectedChannelId, isChannelDisabledForAmount, channelAmountLimitHint,
   handleSelectChannel, submitting, canSubmit, handleSubmit,
-} = useCheckout({ hidePrice })
+} = useCheckout({ hidePrice, confirmQuote: true })
 
 // String template refs are passed to the shared checkout composable for failed attempts.
 void guestImageCaptchaRef

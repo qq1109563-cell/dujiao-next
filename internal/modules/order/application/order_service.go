@@ -140,6 +140,7 @@ func NewOrderService(opts OrderServiceOptions) *OrderService {
 
 // CreateOrderInput 创建订单输入
 type CreateOrderInput struct {
+	ExpectedQuote       *orderdomain.CheckoutQuote
 	UserID              uint
 	Tenant              resellercontract.TenantContext
 	Items               []CreateOrderItem
@@ -154,6 +155,7 @@ type CreateOrderInput struct {
 
 // CreateGuestOrderInput 游客创建订单输入
 type CreateGuestOrderInput struct {
+	ExpectedQuote       *orderdomain.CheckoutQuote
 	Email               string
 	OrderPassword       string
 	Locale              string
@@ -231,6 +233,7 @@ func (s *OrderService) CreateOrder(input CreateOrderInput) (*orderdomain.Order, 
 		return nil, ErrInvalidOrderItem
 	}
 	return s.createOrder(orderCreateParams{
+		ExpectedQuote:       input.ExpectedQuote,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
 		Items:               input.Items,
@@ -256,6 +259,7 @@ func (s *OrderService) CreateGuestOrder(input CreateGuestOrderInput) (*orderdoma
 	}
 	locale := strings.TrimSpace(input.Locale)
 	return s.createOrder(orderCreateParams{
+		ExpectedQuote:       input.ExpectedQuote,
 		UserID:              0,
 		GuestEmail:          email,
 		GuestPassword:       password,
@@ -272,6 +276,7 @@ func (s *OrderService) CreateGuestOrder(input CreateGuestOrderInput) (*orderdoma
 }
 
 type orderCreateParams struct {
+	ExpectedQuote            *orderdomain.CheckoutQuote
 	UserID                   uint
 	GuestEmail               string
 	GuestPassword            string
@@ -448,6 +453,13 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 		}
 	} else if isResellerOrderContext(input.Tenant) {
 		return nil, ErrResellerProductNotListed
+	}
+
+	// 比对与预览一致的最终应付金额（含优惠及分站定价），然后再处理钱包、库存和券。
+	if quote := input.ExpectedQuote; quote != nil {
+		if quote.Currency != result.Currency || !quote.TotalAmount.Decimal.Equal(result.TotalAmount) {
+			return nil, ErrOrderQuoteChanged
+		}
 	}
 
 	// 仅允许钱包余额支付时，在创建订单（锁库存）前预校验余额是否充足

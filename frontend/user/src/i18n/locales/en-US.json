@@ -93,6 +93,8 @@
       "previous": "Back to shopping",
       "browse": "Shop gift cards",
       "notForSale": "Not on sale yet",
+      "priceChanged": "The total changed. No order was placed. Review the new total before submitting again.",
+      "reviewChanges": "Your checkout details changed. Review the items and payment method before submitting again.",
       "adjust": "Some items are unavailable. Adjust quantities or remove them to check out.",
       "soldOut": "Stock has changed. Return to the product to see available amounts.",
       "changeItems": "Review items",

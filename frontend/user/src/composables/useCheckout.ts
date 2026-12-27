@@ -7,6 +7,7 @@ import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
 import { guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload } from '../api'
 import { resolveCheckoutChannel } from '../utils/checkoutChannel'
+import { checkoutQuote, sameCheckoutQuote } from '../utils/checkoutQuote'
 import type { DetailPricePolicy } from '../utils/detailPrice'
 import { debounceAsync } from '../utils/debounce'
 import { type PageAlert } from '../utils/alerts'
@@ -46,7 +47,7 @@ interface ManualFormProduct {
  * 结算页共享逻辑（classic + vault 双模板共用）。
  * 完整保留原 views/Checkout.vue 的行为，仅抽离为 composable。
  */
-export function useCheckout(options: { hidePrice?: DetailPricePolicy } = {}) {
+export function useCheckout(options: { hidePrice?: DetailPricePolicy; confirmQuote?: boolean } = {}) {
   const router = useRouter()
   const route = useRoute()
   const cartStore = useCartStore()
@@ -74,6 +75,7 @@ export function useCheckout(options: { hidePrice?: DetailPricePolicy } = {}) {
   const previewLoading = ref(false)
   const previewError = ref('')
   const previewRequestId = ref(0)
+  let disposed = false
   const couponRefreshing = ref(false)
   const syncingStock = ref(false)
   const orderPaymentChannels = ref<any[]>([])
@@ -817,6 +819,7 @@ export function useCheckout(options: { hidePrice?: DetailPricePolicy } = {}) {
   }
 
   const handleSubmit = async () => {
+    if (disposed || submitting.value) return
     submitAttempted.value = true
     error.value = ''
     previewError.value = ''
@@ -825,9 +828,16 @@ export function useCheckout(options: { hidePrice?: DetailPricePolicy } = {}) {
       return
     }
 
+    const shown = options.confirmQuote ? checkoutQuote(previewTotal.value, previewCurrency.value) : null
+    const channel = selectedChannelId.value
+    const balance = useBalance.value
+    const member = userAuthStore.isAuthenticated
+    const checkoutPath = route.fullPath
     submitting.value = true
     try {
+      const draft = options.confirmQuote ? JSON.stringify(buildOrderPayload()) : ''
       await loadPreviewNow()
+      if (disposed || checkoutPath !== route.fullPath) return
       // A cart snapshot can be older than the server preview. Recheck the
       // undiscounted catalog price before either guest or member submission.
       if (priceHidden.value) return
@@ -836,8 +846,27 @@ export function useCheckout(options: { hidePrice?: DetailPricePolicy } = {}) {
         return
       }
 
+      const current = buildOrderPayload()
+      const latest = options.confirmQuote ? checkoutQuote(preview.value?.total_amount, preview.value?.currency) : null
+      if (options.confirmQuote) {
+        if (!latest || previewLoading.value) {
+          error.value = t('checkout.previewFailed')
+          return
+        }
+        if (!sameCheckoutQuote(shown, latest)) {
+          error.value = t('unigift.orders.priceChanged')
+          return
+        }
+        if (channel !== selectedChannelId.value || balance !== useBalance.value || member !== userAuthStore.isAuthenticated ||
+          draft !== JSON.stringify(current) || submitBlockedReason.value) {
+          error.value = submitBlockedReason.value || t('unigift.orders.reviewChanges')
+          return
+        }
+      }
+
       const payload = {
-        ...buildOrderPayload(),
+        ...current,
+        ...latest,
         channel_id: requiresOnlineChannel.value ? (selectedChannelId.value || undefined) : undefined,
         use_balance: useBalance.value,
       }
@@ -963,6 +992,7 @@ export function useCheckout(options: { hidePrice?: DetailPricePolicy } = {}) {
   })
 
   onUnmounted(() => {
+    disposed = true
     debouncedLoadPreview.cancel()
     debouncedLoadOrderPaymentChannels.cancel()
   })

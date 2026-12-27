@@ -13,6 +13,7 @@ import (
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	"github.com/dujiao-next/internal/modules/catalog/product/manualform"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
+	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
 	resellermodule "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
@@ -27,6 +28,7 @@ import (
 var (
 	ErrProductSKURequired        = errors.New("product sku required")
 	ErrInvalidOrderAmount        = errors.New("invalid order amount")
+	ErrOrderQuoteChanged         = errors.New("order quote changed")
 	ErrGuestEmailRequired        = errors.New("guest email required")
 	ErrGuestPasswordRequired     = errors.New("guest password required")
 	ErrGuestPasswordTooShort     = errors.New("guest password too short")
@@ -113,8 +115,9 @@ type CreateOrderItem struct {
 	FulfillmentType string
 }
 
-// CreateOrderInput 用户订单预览输入。
+// CreateOrderInput 用户订单预览及创建输入。
 type CreateOrderInput struct {
+	ExpectedQuote       *orderdomain.CheckoutQuote
 	UserID              uint
 	Tenant              resellermodule.TenantContext
 	Items               []CreateOrderItem
@@ -125,8 +128,9 @@ type CreateOrderInput struct {
 	ManualFormData      map[string]jsonmap.JSON
 }
 
-// CreateGuestOrderInput 游客订单预览输入。
+// CreateGuestOrderInput 游客订单预览及创建输入。
 type CreateGuestOrderInput struct {
+	ExpectedQuote       *orderdomain.CheckoutQuote
 	Email               string
 	OrderPassword       string
 	Locale              string
@@ -332,6 +336,7 @@ var guestOrderCreateExtraErrorRules = []mappedError{
 }
 
 var userOrderCommonErrorRules = []mappedError{
+	{target: ErrOrderQuoteChanged, code: response.CodeBadRequest, key: "error.order_quote_changed"},
 	{target: ErrProductSKURequired, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: productcontract.ErrProductSKUInvalid, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: productdomain.ErrPurchaseQuantityInvalid, code: response.CodeBadRequest, key: "error.order_item_invalid"},
@@ -376,6 +381,7 @@ var userOrderPreviewExtraErrorRules = []mappedError{
 }
 
 var guestOrderCommonErrorRules = []mappedError{
+	{target: ErrOrderQuoteChanged, code: response.CodeBadRequest, key: "error.order_quote_changed"},
 	{target: ErrProductSKURequired, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: productcontract.ErrProductSKUInvalid, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: ErrGuestEmailRequired, code: response.CodeBadRequest, key: "error.guest_email_required"},
