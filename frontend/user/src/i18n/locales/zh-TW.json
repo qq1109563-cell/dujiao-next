@@ -235,6 +235,8 @@
     "fulfillmentLabel": "交付方式",
     "skuTitle": "選擇規格",
     "skuRequired": "請先選擇商品規格再購買",
+    "invalidBuyLink": "連結中的商品、規格或數量無效，請在此頁重新選擇。",
+    "buyLinkUnavailable": "目前的環境不支援直接前往結帳。",
     "skuFallback": "預設規格",
     "skuStockUnlimited": "庫存不限",
     "skuStockOut": "已售罄",

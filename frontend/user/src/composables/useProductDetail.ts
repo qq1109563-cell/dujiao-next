@@ -9,7 +9,8 @@ import { useCartStore } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
-import { debounceAsync } from '../utils/debounce'
+import { resolveDirectBuy } from '../utils/directBuy'
+import { isTelegramMiniAppEnvironment, isTelegramUrlEnvironment } from '../utils/telegramMiniApp'
 import { buildSkuDisplayText, normalizeSkuId } from '../utils/sku'
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from './useProduct'
@@ -560,29 +561,55 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     router.push(`/auth/login?redirect=${encodeURIComponent(route.fullPath)}`)
   }
 
+  let loadId = 0
   const loadProduct = async () => {
+    const id = ++loadId
+    const slug = route.params.slug as string
+    const isCurrent = () => id === loadId && route.name === 'product-detail' && route.params.slug === slug
     loading.value = true
+    purchaseWarning.value = ''
     try {
-      const slug = route.params.slug as string
       const response = await productAPI.detail(slug)
+      if (!isCurrent()) return
       product.value = response.data.data || null
-      if (images.value.length > 0) {
-        currentImage.value = images.value[0] || ''
-      }
+      currentImage.value = images.value[0] || ''
       syncSelectedSku()
+      const direct = product.value && resolveDirectBuy(route.query, product.value, {
+        slug,
+        authenticated: userAuthStore.isAuthenticated,
+        walletOnly: appStore.config?.wallet_only_payment === true,
+        miniApp: isTelegramMiniAppEnvironment() || isTelegramUrlEnvironment(),
+      })
+      if (direct && !('error' in direct)) selectedSkuId.value = direct.skuId
+      // Flush the SKU watcher (which resets quantity) before applying an explicit quantity.
+      if (direct) {
+        await nextTick()
+        if (!isCurrent()) return
+        // Remove the one-shot action before pushing checkout so Back returns to ordinary details.
+        const failure = await router.replace({ name: 'product-detail', params: { slug } })
+        if (!failure && isCurrent()) {
+          if ('error' in direct) {
+            purchaseWarning.value = t(direct.error, { count: direct.count })
+            toast.info(purchaseWarning.value)
+          } else if (!requiresLogin.value && canPurchase.value && selectedSkuId.value === direct.skuId) {
+            quantity.value = direct.quantity
+            buyNow()
+          }
+        }
+      }
+      if (!isCurrent()) return
       loading.value = false
       await nextTick()
-      options.onLoaded?.()
+      if (isCurrent()) options.onLoaded?.()
     } catch (error) {
+      if (!isCurrent()) return
       console.error('Failed to load product:', error)
       product.value = null
       selectedSkuId.value = 0
     } finally {
-      loading.value = false
+      if (id === loadId) loading.value = false
     }
   }
-
-  const debouncedLoadProduct = debounceAsync(loadProduct, 300)
 
   const canonicalUrl = computed(() => {
     if (!product.value?.slug) return ''
@@ -674,6 +701,13 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     ensureMemberLevels()
   })
 
+  // Vue Router reuses this view for another product or a new link to the same one.
+  watch(() => route.fullPath, () => {
+    if (route.name === 'product-detail' && (route.query.buy !== undefined || route.params.slug !== product.value?.slug)) {
+      void loadProduct()
+    }
+  })
+
   watch(userMemberLevelId, () => {
     ensureMemberLevels()
   })
@@ -703,7 +737,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   })
 
   onUnmounted(() => {
-    debouncedLoadProduct.cancel()
+    loadId++
   })
 
   return {

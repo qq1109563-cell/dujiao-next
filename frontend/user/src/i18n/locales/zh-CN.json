@@ -1759,6 +1759,8 @@
     "fulfillmentLabel": "交付方式",
     "skuTitle": "选择规格",
     "skuRequired": "请选择商品规格后再购买",
+    "invalidBuyLink": "链接中的商品、规格或数量无效，请在本页重新选择。",
+    "buyLinkUnavailable": "当前环境不支持直达结算。",
     "skuFallback": "默认规格",
     "skuStockUnlimited": "库存不限",
     "skuStockOut": "已售罄",

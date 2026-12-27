@@ -235,6 +235,8 @@
     "fulfillmentLabel": "Fulfillment",
     "skuTitle": "Choose SKU",
     "skuRequired": "Please select a SKU before purchase",
+    "invalidBuyLink": "The product, option or quantity in this link is invalid. Choose again on this page.",
+    "buyLinkUnavailable": "Direct checkout is unavailable in this app.",
     "skuFallback": "Default SKU",
     "skuStockUnlimited": "Unlimited stock",
     "skuStockOut": "Out of stock",
