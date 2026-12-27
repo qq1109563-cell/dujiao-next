@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { CircleCheck, Gift } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import RichEditor from '@/components/RichEditor.vue'
 import { Button } from '@/components/ui/button'
@@ -220,7 +221,7 @@ const form = reactive({
   },
   scripts: [] as SiteScriptItem[],
   footer_links: [] as FooterLinkItem[],
-  storefront_template: 'classic' as 'classic' | 'vault' | 'atelier',
+  storefront_template: 'classic' as 'classic' | 'vault' | 'atelier' | 'unigift',
   template_mode: 'card' as 'card' | 'list',
   default_theme: 'light' as 'light' | 'dark' | 'system',
 })
@@ -460,7 +461,7 @@ const fetchSettings = async () => {
       form.template_mode = rawTemplateMode === 'list' ? 'list' : 'card'
 
       const rawStorefrontTemplate = String(data.storefront_template || 'classic').trim()
-      form.storefront_template = rawStorefrontTemplate === 'vault' || rawStorefrontTemplate === 'atelier'
+      form.storefront_template = rawStorefrontTemplate === 'vault' || rawStorefrontTemplate === 'atelier' || rawStorefrontTemplate === 'unigift'
         ? rawStorefrontTemplate
         : 'classic'
 
@@ -637,6 +638,25 @@ const saveSiteSettings = async () => {
   applySiteIcon(form.brand.site_icon)
 }
 
+const saveTemplateSettings = async () => {
+  // The site API replaces the full object. Keep the latest brand, pricing currency,
+  // scripts and settings from newer versions, even if the admin tab was open for hours.
+  const { data } = await adminAPI.getSettings({ key: 'site_config' })
+  const current = data?.data
+  if (!current || typeof current !== 'object' || Array.isArray(current)) {
+    throw new Error(t('admin.settings.alerts.saveFailed'))
+  }
+  await adminAPI.updateSettings({
+    key: 'site_config',
+    value: {
+      ...current,
+      storefront_template: form.storefront_template,
+      template_mode: form.template_mode,
+      default_theme: form.default_theme,
+    },
+  })
+}
+
 const openSiteIconPicker = () => {
   siteIconPickerRef.value?.openPicker()
 }
@@ -805,6 +825,8 @@ const saveSettings = async () => {
       await saveGoogleAuthSettings()
     } else if (currentTab.value === 'dashboard') {
       await saveDashboardSettings()
+    } else if (currentTab.value === 'template') {
+      await saveTemplateSettings()
     } else {
       await saveRegistrationSettings()
       await saveOrderSettings()
@@ -1150,7 +1172,7 @@ onMounted(() => {
 
       <!-- Template Mode Tab -->
       <TabsContent value="template" :forceMount="true" v-show="currentTab === 'template'" class="space-y-6 mt-0">
-      <!-- Storefront theme: classic / vault / atelier -->
+      <!-- Storefront theme -->
       <div class="rounded-xl border border-border bg-card">
         <div class="flex flex-col gap-3 border-b border-border bg-muted/40 px-6 py-4">
           <div>
@@ -1159,7 +1181,7 @@ onMounted(() => {
           </div>
         </div>
         <div class="px-6 py-6">
-          <RadioGroup v-model="form.storefront_template" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <RadioGroup v-model="form.storefront_template" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>label:has(:focus-visible)]:outline-2 [&>label:has(:focus-visible)]:outline-offset-2 [&>label:has(:focus-visible)]:outline-primary">
             <!-- Classic -->
             <Label
               class="relative flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 p-6 transition-all"
@@ -1236,6 +1258,24 @@ onMounted(() => {
                   <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                 </svg>
               </div>
+            </Label>
+
+            <!-- UniGift -->
+            <Label
+              class="relative flex cursor-pointer flex-col items-center gap-3 rounded-xl border-2 p-6 transition-all"
+              :class="form.storefront_template === 'unigift'
+                ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                : 'border-border hover:border-muted-foreground/30'"
+            >
+              <RadioGroupItem value="unigift" class="sr-only" />
+              <div class="flex h-16 w-16 items-center justify-center rounded-xl" :class="form.storefront_template === 'unigift' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'">
+                <Gift class="h-8 w-8" :stroke-width="1.5" aria-hidden="true" />
+              </div>
+              <div class="text-center">
+                <div class="font-semibold" :class="form.storefront_template === 'unigift' ? 'text-primary' : ''">{{ t('admin.settings.template.unigiftMode') }}</div>
+                <div class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.template.unigiftModeDesc') }}</div>
+              </div>
+              <CircleCheck v-if="form.storefront_template === 'unigift'" class="absolute right-3 top-3 h-5 w-5 text-primary" aria-hidden="true" />
             </Label>
           </RadioGroup>
         </div>

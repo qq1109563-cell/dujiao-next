@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NavigationFailureType, isNavigationFailure, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { guestOrderAPI, paymentAPI, userOrderAPI, walletAPI } from '../api'
@@ -67,6 +67,12 @@ export function usePayment() {
   const orderPaymentChannels = ref<any[]>([])
   const orderPaymentChannelsLoaded = ref(false)
   const orderPaymentChannelsRequestId = ref(0)
+  // Vue can reuse the same payment view for another order. Late completions
+  // must never resume the previous checkout or take over a different page.
+  let generation = 0
+  let disposed = false
+  let retryLatest = false
+  const isCurrent = (id: number) => !disposed && id === generation && route.name === 'payment'
 
   const routeQueryValueToString = (value: unknown): string => {
     if (Array.isArray(value)) {
@@ -580,6 +586,8 @@ export function usePayment() {
   }
 
   const loadOrder = async (options?: { silent?: boolean }) => {
+    const id = generation
+    if (!isCurrent(id)) return
     const silent = options?.silent && !!order.value
     if (!silent) {
       loading.value = true
@@ -601,6 +609,7 @@ export function usePayment() {
           email: guestAuth.value.email,
           order_password: guestAuth.value.order_password,
         }, { silentBusinessError: true })
+        if (!isCurrent(id)) return
         order.value = response.data.data
         guestAuthError.value = ''
       } else {
@@ -611,10 +620,11 @@ export function usePayment() {
           return
         }
         const response = await userOrderAPI.detail(orderNoQuery.value, { silentBusinessError: true })
+        if (!isCurrent(id)) return
         order.value = response.data.data
       }
     } catch (err) {
-      if (!silent) {
+      if (isCurrent(id) && !silent) {
         order.value = null
         orderPaymentChannels.value = []
         orderPaymentChannelsLoaded.value = false
@@ -624,7 +634,7 @@ export function usePayment() {
       }
     } finally {
       try {
-        if (order.value) {
+        if (isCurrent(id) && order.value) {
           if (orderCanceled.value) {
             if (!silent) {
               error.value = t('payment.orderCanceled')
@@ -645,7 +655,7 @@ export function usePayment() {
           }
         }
       } finally {
-        if (!silent) {
+        if (isCurrent(id) && !silent) {
           loading.value = false
         }
       }
@@ -708,10 +718,11 @@ export function usePayment() {
   }
 
   const startPolling = () => {
-    if (pollTimer.value) return
+    const id = generation
+    if (!isCurrent(id) || pollTimer.value) return
     pollTimer.value = window.setInterval(async () => {
       await captureCurrentPayment({ silent: true })
-      await debouncedLoadOrder({ silent: true })
+      if (isCurrent(id)) await debouncedLoadOrder({ silent: true })
     }, 5000)
   }
 
@@ -782,6 +793,8 @@ export function usePayment() {
   }
 
   const loadLatestPayment = async () => {
+    const id = generation
+    if (!isCurrent(id)) return
     if (!order.value || order.value.status !== 'pending_payment') return
     if (paymentResult.value) return
     if (isGuest.value && !hasGuestAuth.value) return
@@ -797,6 +810,8 @@ export function usePayment() {
       } else {
         response = await paymentAPI.latest({ order_no: orderNoResolved.value })
       }
+      if (!isCurrent(id) || paymentResult.value || order.value?.status !== 'pending_payment' || orderExpired.value) return
+      retryLatest = false
       const data = response.data.data
       if (data && (data.pay_url || data.qr_code)) {
         cachedPayment.value = data
@@ -811,7 +826,9 @@ export function usePayment() {
         }
       }
     } catch (err) {
-      // 没有历史支付记录时忽略错误
+      // Let the customer explicitly retry a failed lookup. Background status
+      // polling must not repeatedly reopen a cashier or issue payment writes.
+      if (isCurrent(id)) retryLatest = true
     }
   }
 
@@ -858,6 +875,7 @@ export function usePayment() {
   }
 
   const capturePaypalIfNeeded = async () => {
+    const id = generation
     if (capturing.value) return
     const paymentID = currentPaymentID()
     if (!paymentID) return
@@ -883,7 +901,9 @@ export function usePayment() {
       } else {
         await paymentAPI.capture(paymentID)
       }
+      if (!isCurrent(id)) return
       await debouncedLoadOrder({ silent: true })
+      if (!isCurrent(id)) return
       await router.replace({
         path: route.path,
         query: buildPayRouteQuery(),
@@ -896,6 +916,7 @@ export function usePayment() {
   }
 
   const captureStripeIfNeeded = async () => {
+    const id = generation
     if (capturing.value) return
     const paymentID = currentPaymentID()
     if (!paymentID) return
@@ -920,7 +941,9 @@ export function usePayment() {
       } else {
         await paymentAPI.capture(paymentID)
       }
+      if (!isCurrent(id)) return
       await debouncedLoadOrder({ silent: true })
+      if (!isCurrent(id)) return
       await router.replace({
         path: route.path,
         query: buildPayRouteQuery(),
@@ -933,6 +956,7 @@ export function usePayment() {
   }
 
   const syncPaymentReturnIfNeeded = async () => {
+    const id = generation
     // 支持所有支付方式的回调同步跳转
     const hasReturn = paymentReturnMarkers.some(marker => readRouteQueryValue(marker).toLowerCase() === '1')
 
@@ -941,9 +965,9 @@ export function usePayment() {
 
     try {
       await debouncedLoadOrder({ silent: true })
-      await loadLatestPayment()
+      if (isCurrent(id)) await loadLatestPayment()
     } finally {
-      await router.replace({
+      if (isCurrent(id)) await router.replace({
         path: route.path,
         query: buildPayRouteQuery(),
       })
@@ -951,6 +975,8 @@ export function usePayment() {
   }
 
   const performPayment = async () => {
+    const id = generation
+    if (!isCurrent(id)) return
     error.value = ''
     if (!orderNoResolved.value) {
       error.value = t('payment.orderNotFound')
@@ -994,6 +1020,7 @@ export function usePayment() {
           order_no: orderNoResolved.value,
           channel_id: selectedChannelId.value,
         })
+        if (!isCurrent(id)) return
         paymentResult.value = response.data.data
         if (paymentResult.value?.pay_url || paymentResult.value?.qr_code) {
           cachedPayment.value = paymentResult.value
@@ -1010,6 +1037,7 @@ export function usePayment() {
           payload.channel_id = selectedChannelId.value
         }
         const response = await paymentAPI.create(payload)
+        if (!isCurrent(id)) return
         const created = response.data.data || {}
         if (created.order_paid && !created.payment_id) {
           paymentResult.value = null
@@ -1022,7 +1050,7 @@ export function usePayment() {
             debouncedLoadOrder({ silent: true }),
             loadWallet(),
           ])
-          redirectToOrderDetail()
+          if (isCurrent(id)) redirectToOrderDetail()
           return
         }
         paymentResult.value = created
@@ -1034,14 +1062,15 @@ export function usePayment() {
         void captureCurrentPayment({ silent: true })
         await loadWallet()
       }
+      if (!isCurrent(id)) return
       window.scrollTo({ top: 0, behavior: 'smooth' })
       if (shouldAutoOpenPaymentLink(paymentResult.value)) {
         openPayLinkInCompatibleWindow(true)
       }
     } catch (err: any) {
-      error.value = err.message || t('payment.createFailed')
+      if (isCurrent(id)) error.value = err.message || t('payment.createFailed')
     } finally {
-      submitting.value = false
+      if (isCurrent(id)) submitting.value = false
     }
   }
 
@@ -1058,6 +1087,7 @@ export function usePayment() {
   }
 
   const redirectToOrderDetail = () => {
+    const id = generation
     if (redirected.value || redirecting.value) return
     const resolvedOrderNo = String(order.value?.order_no || orderNoQuery.value || '').trim()
     if (!resolvedOrderNo) return
@@ -1083,13 +1113,15 @@ export function usePayment() {
     }
 
     redirectTimer.value = window.setTimeout(async () => {
+      if (!isCurrent(id)) return
       try {
         const failure = await router.push(target)
-        if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) {
+        if (isCurrent(id) && failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) {
           resetRedirectState()
           window.location.assign(fallbackPath)
         }
       } catch (_err) {
+        if (!isCurrent(id)) return
         resetRedirectState()
         window.location.assign(fallbackPath)
       } finally {
@@ -1102,6 +1134,7 @@ export function usePayment() {
   }
 
   const resetPayment = (reason: PaymentResetReason = 'generic') => {
+    retryLatest = false
     const resetPolicy = getPaymentResetPolicy(reason)
     if (resetPolicy.stopActivePaymentWatch) {
       stopPolling()
@@ -1119,6 +1152,14 @@ export function usePayment() {
   }
 
   const resetPaymentRouteState = () => {
+    generation++
+    orderPaymentChannelsRequestId.value++
+    submitting.value = false
+    handlePayment.cancel()
+    debouncedLoadOrder.cancel()
+    debouncedLoadOrderPaymentChannels.cancel()
+    if (redirectTimer.value !== null) window.clearTimeout(redirectTimer.value)
+    redirectTimer.value = null
     stopPolling()
     stopCountdown()
     resetPayment('route_change')
@@ -1256,13 +1297,13 @@ export function usePayment() {
   )
 
   watch(
-    () => [isGuest.value, orderNoQuery.value],
-    async ([, orderNo], [, previousOrderNo]) => {
-      if (!previousOrderNo || orderNo === previousOrderNo) return
+    [isGuest, orderNoQuery],
+    async ([, orderNo]) => {
       resetPaymentRouteState()
-      if (!orderNo) return
+      const id = generation
+      if (!orderNo || !isCurrent(id)) return
       await loadOrder()
-      void loadWallet()
+      if (isCurrent(id)) void loadWallet()
     }
   )
 
@@ -1310,7 +1351,9 @@ export function usePayment() {
     }
   })
 
-  onUnmounted(() => {
+  onBeforeUnmount(() => {
+    disposed = true
+    handlePayment.cancel()
     stopPolling()
     stopCountdown()
     if (redirectTimer.value) {
@@ -1343,7 +1386,10 @@ export function usePayment() {
   }
 
   const handleRefresh = async () => {
+    const id = generation
     await captureCurrentPayment()
+    if (!isCurrent(id)) return
+    if (retryLatest && !paymentResult.value) latestLoaded.value = false
     await Promise.all([
       debouncedLoadOrder(),
       loadWallet(),
@@ -1368,6 +1414,7 @@ export function usePayment() {
     walletBalance,
     useBalance,
     // routing / flags
+    isGuest,
     backLink,
     showGuestAuthForm,
     walletOnlyPayment,

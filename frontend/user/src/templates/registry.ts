@@ -4,13 +4,13 @@ import { useAppStore } from '../stores/app'
  * 店面模板系统（站长全局切换 · 渐进并行迁移）
  *
  * - 当前激活模板优先级：本地预览覆盖(?template=) > 站点全局配置(storefront_template) > 上次访问时的模板 > 默认 classic
- * - classic 沿用现有 ../views/*，vault 落在 ./vault/*，atelier 落在 ./atelier/*；
+ * - classic 沿用现有 ../views/*，独立模板在各自的同名目录下；
  *   独立模板缺页时自动回退 classic，并通过各自 Layout/CSS 令牌统一整站视觉。
  */
 
-export type StorefrontTemplate = 'classic' | 'vault' | 'atelier'
+export type StorefrontTemplate = 'classic' | 'vault' | 'atelier' | 'unigift'
 
-export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'atelier']
+export const STOREFRONT_TEMPLATES: StorefrontTemplate[] = ['classic', 'vault', 'atelier', 'unigift']
 export const DEFAULT_TEMPLATE: StorefrontTemplate = 'classic'
 
 const OVERRIDE_KEY = 'dj-storefront-template'
@@ -90,6 +90,7 @@ export const getActiveTemplate = (): StorefrontTemplate => {
 // 各独立模板页面（按需动态加载）。key 形如 './vault/Home.vue'、'./atelier/Home.vue'
 const vaultViews = import.meta.glob('./vault/**/*.vue')
 const atelierViews = import.meta.glob('./atelier/**/*.vue')
+const unigiftViews = import.meta.glob(['./unigift/*.vue', './unigift/auth/*.vue'])
 
 type ViewLoader = () => Promise<unknown>
 
@@ -100,6 +101,10 @@ type ViewLoader = () => Promise<unknown>
 export const templateView = (name: string, classicLoader: ViewLoader): ViewLoader => {
     return () => {
         const active = getActiveTemplate()
+        if (active === 'unigift') {
+            const loader = unigiftViews['./unigift/' + name + '.vue']
+            if (loader) return loader()
+        }
         if (active === 'vault') {
             const loader = vaultViews[`./vault/${name}.vue`]
             if (loader) return loader()

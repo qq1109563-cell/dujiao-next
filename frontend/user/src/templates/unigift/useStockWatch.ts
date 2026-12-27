@@ -1,0 +1,77 @@
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
+import { defineStore } from 'pinia'
+import { useAppStore } from '../../stores/app'
+import { loadAppleFamily, type Product } from './catalog'
+import { findRestocked, readWatches, refreshWatched, WATCH_INTERVAL, WATCH_STORAGE } from './watchlist'
+
+// No contact details, push subscription or background service. Store the selected
+// public slugs locally, check the public catalog only while the shop is visible.
+export const useStockWatch = defineStore('unigift-watch', () => {
+  const app = useAppStore()
+  const watched = ref<string[]>([])
+  const sessionOnly = ref(false)
+  const latest = shallowRef<Product[]>([])
+  const arrivals = computed(() => findRestocked(latest.value, watched.value, app.config?.currency || 'CNY'))
+  function restore() {
+    if (sessionOnly.value) return
+    try { watched.value = readWatches(localStorage.getItem(WATCH_STORAGE)) }
+    catch { sessionOnly.value = true }
+  }
+  function toggle(slug: string) {
+    watched.value = watched.value.includes(slug) ? watched.value.filter(key => key !== slug) : [...watched.value, slug]
+    try {
+      if (watched.value.length) localStorage.setItem(WATCH_STORAGE, JSON.stringify(watched.value))
+      else localStorage.removeItem(WATCH_STORAGE)
+      sessionOnly.value = false
+    } catch { sessionOnly.value = true }
+  }
+  return { watched, sessionOnly, arrivals, latest, restore, toggle }
+})
+
+export function useWatchedCatalog(items: Ref<Product[]>) {
+  const store = useStockWatch()
+  watch(() => store.latest, latest => {
+    if (latest.length) items.value = refreshWatched(items.value, latest, store.watched)
+  })
+  return store
+}
+
+export function useStockChecks() {
+  const store = useStockWatch()
+  const active = ref(false)
+  function visibility() { active.value = !document.hidden && navigator.onLine }
+  function sync(event: StorageEvent) { if (!event.key || event.key === WATCH_STORAGE) store.restore() }
+  onMounted(() => {
+    store.restore()
+    visibility()
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('online', visibility)
+    window.addEventListener('offline', visibility)
+    window.addEventListener('storage', sync)
+  })
+  onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', visibility)
+    window.removeEventListener('online', visibility)
+    window.removeEventListener('offline', visibility)
+    window.removeEventListener('storage', sync)
+  })
+  watch(() => active.value && store.watched.length > 0, (enabled, _, cleanup) => {
+    store.latest = []
+    if (!enabled) return
+    let disposed = false
+    let timer: number | undefined
+    cleanup(() => { disposed = true; window.clearTimeout(timer) })
+    async function check() {
+      try {
+        const items = await loadAppleFamily()
+        if (!disposed) store.latest = items
+      } catch {
+        if (!disposed) store.latest = []
+      } finally {
+        if (!disposed) timer = window.setTimeout(check, WATCH_INTERVAL)
+      }
+    }
+    void check()
+  })
+  return store
+}

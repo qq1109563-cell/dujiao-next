@@ -25,6 +25,8 @@ export function useProductList(options: UseProductListOptions = {}) {
   const route = useRoute()
 
   const loading = ref(true)
+  const loadFailed = ref(false)
+  let requestId = 0
   const products = ref<any[]>([])
   const categories = ref<PublicCategory[]>([])
   const selectedCategory = ref<number | null>(null)
@@ -124,7 +126,9 @@ export function useProductList(options: UseProductListOptions = {}) {
   }
 
   const loadProducts = async () => {
+    const id = ++requestId
     loading.value = true
+    loadFailed.value = false
     resetListScrollSignal()
     const page = currentPage.value
     const keyword = searchQuery.value.trim()
@@ -142,6 +146,7 @@ export function useProductList(options: UseProductListOptions = {}) {
         params.search = keyword
       }
       const response = await productAPI.list(params)
+      if (id !== requestId) return
       products.value = response.data.data || []
       if (response.data.pagination) {
         totalPages.value = response.data.pagination.total_page || 0
@@ -157,10 +162,14 @@ export function useProductList(options: UseProductListOptions = {}) {
         return
       }
     } catch (error) {
+      if (id !== requestId) return
+      loadFailed.value = true
       console.error('Failed to load products:', error)
     } finally {
-      loading.value = false
-      resolveListScrollSignal()
+      if (id === requestId) {
+        loading.value = false
+        resolveListScrollSignal()
+      }
     }
   }
 
@@ -311,11 +320,13 @@ export function useProductList(options: UseProductListOptions = {}) {
   }
 
   const cleanup = () => {
+    requestId++
     debouncedLoadProducts.cancel()
   }
 
   return {
     loading,
+    loadFailed,
     products,
     categories,
     selectedCategory,

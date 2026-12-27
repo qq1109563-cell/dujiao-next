@@ -2,11 +2,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCartStore, type CartItem } from '../stores/cart'
-import { useBuyNowStore } from '../stores/buyNow'
+import { takeBuyNowSelection, useBuyNowStore } from '../stores/buyNow'
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
 import { guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload } from '../api'
 import { resolveCheckoutChannel } from '../utils/checkoutChannel'
+import type { DetailPricePolicy } from '../utils/detailPrice'
 import { debounceAsync } from '../utils/debounce'
 import { type PageAlert } from '../utils/alerts'
 import { amountToCents, basisPointsToPercent, centsToAmount, parseInteger, rateToBasisPoints } from '../utils/money'
@@ -45,7 +46,7 @@ interface ManualFormProduct {
  * 结算页共享逻辑（classic + vault 双模板共用）。
  * 完整保留原 views/Checkout.vue 的行为，仅抽离为 composable。
  */
-export function useCheckout() {
+export function useCheckout(options: { hidePrice?: DetailPricePolicy } = {}) {
   const router = useRouter()
   const route = useRoute()
   const cartStore = useCartStore()
@@ -593,6 +594,7 @@ export function useCheckout() {
   }
 
   const canSubmit = computed(() => {
+    if (priceHidden.value) return false
     if (syncingStock.value) return false
     if (submitting.value) return false
     if (cartItems.value.length === 0) return false
@@ -826,6 +828,9 @@ export function useCheckout() {
     submitting.value = true
     try {
       await loadPreviewNow()
+      // A cart snapshot can be older than the server preview. Recheck the
+      // undiscounted catalog price before either guest or member submission.
+      if (priceHidden.value) return
       if (previewError.value) {
         error.value = previewError.value
         return
@@ -939,6 +944,16 @@ export function useCheckout() {
   }
 
   onMounted(async () => {
+    if (options.hidePrice && isBuyNowMode.value && !buyNowStore.item) {
+      const selection = takeBuyNowSelection()
+      if (selection) {
+        await router.replace({
+          name: 'product-detail', params: { slug: selection.slug },
+          query: { buy: '1', sku: String(selection.skuId), qty: String(selection.quantity) },
+        })
+        return
+      }
+    }
     if (!appStore.config) {
       await appStore.loadConfig()
     }
@@ -996,6 +1011,16 @@ export function useCheckout() {
   }
 
   const checkoutItemPreview = (item: CartItem) => previewItemsByKey.value.get(cartItemKey(item))
+  const priceHidden = computed(() => {
+    const policy = options.hidePrice
+    if (!policy) return false
+    return cartItems.value.some(item => {
+      const base = { slug: item.slug, price_amount: item.priceAmount }
+      const latest = checkoutItemPreview(item)?.original_unit_price
+      return policy(base, previewCurrency.value) || (latest != null &&
+        policy({ slug: item.slug, price_amount: latest }, previewCurrency.value))
+    })
+  })
 
   const checkoutItemOriginalCents = (item: CartItem) => {
     const previewItem = checkoutItemPreview(item)
@@ -1161,6 +1186,7 @@ export function useCheckout() {
     guestTurnstileRef,
     handleGuestCaptchaConfigStale,
     // preview amounts
+    priceHidden,
     previewCurrency,
     previewOriginal,
     previewCoupon,

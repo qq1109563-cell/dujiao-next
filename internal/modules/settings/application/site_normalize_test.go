@@ -217,8 +217,9 @@ func TestUpdateSiteSettingNormalized(t *testing.T) {
 			},
 			"invalid",
 		},
-		"languages": []interface{}{" zh-CN ", "en-US", "", "en-US"},
-		"currency":  "usdx",
+		"languages":           []interface{}{" zh-CN ", "en-US", "", "en-US"},
+		"currency":            "usdx",
+		"storefront_template": " unigift ",
 	})
 	if err != nil {
 		t.Fatalf("update site config failed: %v", err)
@@ -244,6 +245,9 @@ func TestUpdateSiteSettingNormalized(t *testing.T) {
 	config, err := svc.GetConfig(map[string]interface{}{})
 	if err != nil {
 		t.Fatalf("get site config after update failed: %v", err)
+	}
+	if got := config[constants.SettingFieldStorefrontTemplate]; got != constants.StorefrontTemplateUnigift {
+		t.Fatalf("storefront template did not survive config round trip: %v", got)
 	}
 	storedBrand, ok := config["brand"].(map[string]interface{})
 	if !ok {
@@ -786,6 +790,8 @@ func TestNormalizeStorefrontTemplate(t *testing.T) {
 		{raw: "  vault  ", want: constants.StorefrontTemplateVault},
 		{raw: "atelier", want: constants.StorefrontTemplateAtelier},
 		{raw: "  atelier  ", want: constants.StorefrontTemplateAtelier},
+		{raw: "unigift", want: constants.StorefrontTemplateUnigift},
+		{raw: "  unigift  ", want: constants.StorefrontTemplateUnigift},
 		{raw: "unknown", want: constants.StorefrontTemplateClassic},
 	}
 	for _, tc := range cases {

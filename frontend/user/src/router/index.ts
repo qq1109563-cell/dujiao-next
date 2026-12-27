@@ -3,7 +3,7 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { useAppStore } from '../stores/app'
 import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { captureAffiliateFromRoute } from '../utils/affiliate'
-import { templateView } from '../templates/registry'
+import { getActiveTemplate, templateView } from '../templates/registry'
 import { GOOGLE_REDIRECT_FRONTEND_CALLBACK_PATH } from '../utils/googleRedirect'
 import { waitForListScrollSignal } from '../utils/listScrollSignal'
 
@@ -87,9 +87,15 @@ export const warmupCommonRoutes = () => {
 
     hasScheduledRouteWarmup = true
 
+    // Avoid preloading unrelated classic pages in the gift card storefront.
+    const loaders = getActiveTemplate() === 'unigift' ? [
+        templateView('ProductDetail', productDetailViewLoader),
+        templateView('Products', productsViewLoader),
+    ] : [...routeWarmupLoaders]
+
     const startWarmup = () => {
         window.setTimeout(() => {
-            scheduleIdleTask(() => runRouteWarmupQueue([...routeWarmupLoaders]))
+            scheduleIdleTask(() => runRouteWarmupQueue(loaders))
         }, 1200)
     }
 

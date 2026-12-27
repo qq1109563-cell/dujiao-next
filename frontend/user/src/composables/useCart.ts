@@ -54,14 +54,13 @@ export function useCart() {
     })
   }
 
-  const itemSubtotal = (item: CartItem) => {
+  const itemSubtotalAmount = (item: CartItem) => {
     const amountCents = amountToCents(item.priceAmount)
     const qty = parseInteger(item.quantity)
-    if (amountCents === null || qty === null) {
-      return formatPrice('-', totalCurrency.value)
-    }
-    return formatPrice(centsToAmount(amountCents * qty), totalCurrency.value)
+    if (amountCents === null || qty === null || !Number.isSafeInteger(amountCents * qty)) return null
+    return centsToAmount(amountCents * qty)
   }
+  const itemSubtotal = (item: CartItem) => formatPrice(itemSubtotalAmount(item) ?? '-', totalCurrency.value)
 
   const updateQty = (item: CartItem, qty: number) => {
     const key = cartItemKey(item)
@@ -198,6 +197,7 @@ export function useCart() {
     cartItemImage,
     itemSkuDisplay,
     itemSubtotal,
+    itemSubtotalAmount,
     itemStockHint,
     quantityWarning,
     // purchase limits

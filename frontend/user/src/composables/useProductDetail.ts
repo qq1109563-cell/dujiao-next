@@ -10,6 +10,7 @@ import { useBuyNowStore } from '../stores/buyNow'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
 import { resolveDirectBuy } from '../utils/directBuy'
+import { isDetailPriceHidden, type DetailPricePolicy } from '../utils/detailPrice'
 import { isTelegramMiniAppEnvironment, isTelegramUrlEnvironment } from '../utils/telegramMiniApp'
 import { buildSkuDisplayText, normalizeSkuId } from '../utils/sku'
 import { normalizeAutoStock, resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
@@ -25,7 +26,7 @@ import { useAffiliateProductLink } from './useAffiliateProductLink'
  * 视图专属的移动端购买条（IntersectionObserver + DOM ref）仍留在各视图中，
  * 通过 options.onLoaded 在商品加载完成后回调以初始化。
  */
-export function useProductDetail(options: { onLoaded?: () => void } = {}) {
+export function useProductDetail(options: { onLoaded?: () => void; hidePrice?: DetailPricePolicy } = {}) {
   const route = useRoute()
   const router = useRouter()
   const { t } = useI18n()
@@ -241,6 +242,8 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   }
 
   const isSkuPurchasable = (sku: any) => {
+    if (options.hidePrice && (sku?.is_sold_out || sku?.stock_status === 'out_of_stock'
+      || isDetailPriceHidden(product.value, sku, siteCurrency.value, options.hidePrice))) return false
     const available = skuAvailableStock(sku)
     if (available === null) return true
     return available > 0
@@ -317,8 +320,13 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     if (limit === null) return false
     return limit < quantityEffectiveMin.value
   })
+  const priceHidden = computed(() =>
+    isDetailPriceHidden(product.value, selectedSku.value, siteCurrency.value, options.hidePrice),
+  )
   const canPurchase = computed(() => {
     if (!product.value) return false
+    if (priceHidden.value) return false
+    if (options.hidePrice && product.value.slug !== route.params.slug) return false
     if (activeSkus.value.length === 0) return false
     if (product.value.is_sold_out) return false
     if (requiresSKUSelection.value) return false
@@ -329,6 +337,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   })
   const cannotPurchaseReason = computed(() => {
     if (!product.value) return ''
+    if (priceHidden.value) return ''
     if (requiresLogin.value) return ''
     if (requiresSKUSelection.value) return t('productDetail.skuRequired')
     if (stockBelowMinPurchase.value) return t('productDetail.stockBelowMinPurchase', { count: quantityEffectiveMin.value })
@@ -506,7 +515,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       return
     }
 
-    buyNowStore.setItem(buildItemPayload(sku))
+    buyNowStore.setItem(buildItemPayload(sku), Boolean(options.hidePrice))
     router.push('/checkout?mode=buynow')
   }
 
@@ -568,6 +577,13 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     const isCurrent = () => id === loadId && route.name === 'product-detail' && route.params.slug === slug
     loading.value = true
     purchaseWarning.value = ''
+    // A denomination link reuses this page. Discard the prior selection and its offer while loading.
+    if (options.hidePrice && product.value?.slug !== slug) {
+      product.value = null
+      selectedSkuId.value = 0
+      quantity.value = 1
+      currentImage.value = ''
+    }
     try {
       const response = await productAPI.detail(slug)
       if (!isCurrent()) return
@@ -618,8 +634,20 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     return `${base}/products/${product.value.slug}`
   })
 
+  const seoDescription = computed(() => {
+    const raw = product.value?.seo_meta?.description
+    return getLocalizedText(raw) || (typeof raw === 'string' ? raw : '') || getLocalizedText(product.value?.description)
+  })
+  const shareImages = computed(() => images.value.map((path: string) => {
+    try { return new URL(path, canonicalUrl.value).href } catch { return path }
+  }))
   useHead({
-    title: () => product.value ? getLocalizedText(product.value.title) : '',
+    title: () => {
+      if (!product.value) return ''
+      const brand = getLocalizedText(appStore.config?.seo?.title) || appStore.config?.brand?.site_name
+      const title = getLocalizedText(product.value.title)
+      return options.hidePrice && brand && title !== brand ? title + ' - ' + brand : title
+    },
     link: () => {
       if (!canonicalUrl.value) return []
       return [{ rel: 'canonical', href: canonicalUrl.value }]
@@ -628,21 +656,20 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       if (!product.value) return []
       const seoMeta = product.value.seo_meta || {}
       const seoKeywords = getLocalizedText(seoMeta.keywords) || (typeof seoMeta.keywords === 'string' ? seoMeta.keywords : '')
-      const seoDescription = getLocalizedText(seoMeta.description) || (typeof seoMeta.description === 'string' ? seoMeta.description : '')
       const tags = []
 
       if (seoKeywords) tags.push({ name: 'keywords', content: seoKeywords })
-      if (seoDescription) tags.push({ name: 'description', content: seoDescription })
+      if (seoDescription.value) tags.push({ name: 'description', content: seoDescription.value })
 
       tags.push({ property: 'og:type', content: 'product' })
       if (product.value.title) {
         tags.push({ property: 'og:title', content: getLocalizedText(product.value.title) })
       }
-      if (seoDescription) {
-        tags.push({ property: 'og:description', content: seoDescription })
+      if (seoDescription.value) {
+        tags.push({ property: 'og:description', content: seoDescription.value })
       }
       if (images.value && images.value.length > 0) {
-        tags.push({ property: 'og:image', content: images.value[0] })
+        tags.push({ property: 'og:image', content: shareImages.value[0] })
       }
       if (canonicalUrl.value) {
         tags.push({ property: 'og:url', content: canonicalUrl.value })
@@ -652,11 +679,11 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       if (product.value.title) {
         tags.push({ name: 'twitter:title', content: getLocalizedText(product.value.title) })
       }
-      if (seoDescription) {
-        tags.push({ name: 'twitter:description', content: seoDescription })
+      if (seoDescription.value) {
+        tags.push({ name: 'twitter:description', content: seoDescription.value })
       }
       if (images.value && images.value.length > 0) {
-        tags.push({ name: 'twitter:image', content: images.value[0] })
+        tags.push({ name: 'twitter:image', content: shareImages.value[0] })
       }
 
       return tags
@@ -664,8 +691,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     script: () => {
       if (!product.value) return []
       const title = getLocalizedText(product.value.title)
-      const seoMeta = product.value.seo_meta || {}
-      const description = getLocalizedText(seoMeta.description) || (typeof seoMeta.description === 'string' ? seoMeta.description : '')
+      const description = seoDescription.value
       const priceAmount = product.value.price_amount || '0'
       const currency = siteCurrency.value || 'CNY'
 
@@ -674,17 +700,20 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
         '@type': 'Product',
         name: title,
         url: canonicalUrl.value || window.location.href,
-        offers: {
+      }
+      if (!priceHidden.value) {
+        jsonLd.offers = {
           '@type': 'Offer',
           price: priceAmount,
           priceCurrency: currency,
-          availability: product.value.stock_status === 'out_of_stock'
+          availability: product.value.stock_status === 'out_of_stock' || product.value.is_sold_out ||
+            (options.hidePrice && !activeSkus.value.some(isSkuPurchasable))
             ? 'https://schema.org/OutOfStock'
             : 'https://schema.org/InStock',
-        },
+        }
       }
       if (description) jsonLd.description = description
-      if (images.value.length > 0) jsonLd.image = images.value
+      if (shareImages.value.length > 0) jsonLd.image = shareImages.value
       if (product.value.category?.name) {
         jsonLd.category = getLocalizedText(product.value.category.name)
       }
@@ -762,7 +791,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     isSkuPurchasable, skuDisplayText, skuStockText, skuStockBadgeClass,
     quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
     // 购买能力
-    purchaseType, requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason,
+    purchaseType, requiresLogin, requiresSKUSelection, canPurchase, cannotPurchaseReason, priceHidden,
     categoryName, images,
     backToListTo,
     // 动作

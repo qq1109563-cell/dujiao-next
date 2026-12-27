@@ -1,5 +1,25 @@
 export type DetailPriceKind = 'member' | 'wholesale' | 'promotion' | ''
 
+interface DetailPriceItem {
+  slug: string
+  price_amount?: string | number
+}
+
+export type DetailPricePolicy = (item: DetailPriceItem, currency: string) => boolean
+
+/** Check both the catalog price and the actual purchase variant before exposing an offer. */
+export const isDetailPriceHidden = (
+  product: DetailPriceItem | null | undefined,
+  sku: Pick<DetailPriceItem, 'price_amount'> | null | undefined,
+  currency: string,
+  policy?: DetailPricePolicy,
+): boolean => {
+  if (!product || !policy) return false
+  if (policy(product, currency)) return true
+  if (sku?.price_amount == null || sku.price_amount === product.price_amount) return false
+  return policy({ ...product, price_amount: sku.price_amount }, currency)
+}
+
 export interface DetailPriceInput {
   /** 选中规格的原价；未选规格时不传 */
   skuPrice?: unknown

@@ -132,7 +132,7 @@
                   v-model="password"
                   :type="showPassword ? 'text' : 'password'"
                   required
-                  class="h-11 pr-10"
+                  class="h-11 pr-12"
                   :class="{ 'ring-2 ring-destructive/50': hasError }"
                   :aria-invalid="hasError"
                   :aria-describedby="describedBy"
@@ -141,7 +141,7 @@
                 />
                 <button
                   type="button"
-                  class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  class="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground hover:text-foreground transition-colors"
                   :aria-label="showPassword ? t('auth.common.hidePassword') : t('auth.common.showPassword')"
                   @click="showPassword = !showPassword"
                 >

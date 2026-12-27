@@ -33,6 +33,8 @@ Promise.all([
   useTelegramMiniAppStore(pinia).init(),
   setI18nLocale(detectLocale()),
 ]).then(() => {
+  // The server supplies an initial share preview. Unhead owns metadata from now on.
+  document.head.querySelectorAll('[data-ug-ssr]').forEach(node => node.remove())
   app.mount('#app')
 })
 

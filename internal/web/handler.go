@@ -161,6 +161,11 @@ func RegisterAdmin(r *gin.Engine, prefix string, fsys fs.FS) error {
 // 由于 NoRoute 在所有显式路由（API、uploads、health、admin）之后才匹配，
 // 这里不需要做路径前缀剥离；命中真实文件返回文件，否则 fallback 到 index.html。
 func RegisterUser(r *gin.Engine, fsys fs.FS) error {
+	return RegisterUserWithMetadata(r, fsys, nil)
+}
+
+// RegisterUserWithMetadata 仅在用户前台的公开页面上为链接预览填充初始 HTML。
+func RegisterUserWithMetadata(r *gin.Engine, fsys fs.FS, metadata MetadataReader) error {
 	if r == nil {
 		return errors.New("nil gin engine")
 	}
@@ -185,15 +190,11 @@ func RegisterUser(r *gin.Engine, fsys fs.FS) error {
 		}
 
 		fp := strings.TrimPrefix(c.Request.URL.Path, "/")
-		if fp == "" || fp == "index.html" {
-			serveIndex(c, indexCached)
-			return
-		}
-		if hasFile(fsys, fp) {
+		if fp != "" && fp != "index.html" && hasFile(fsys, fp) {
 			serveAsset(c, fileServer, fp)
 			return
 		}
-		serveIndex(c, indexCached)
+		serveIndex(c, storefrontIndex(c, indexCached, metadata))
 	})
 	return nil
 }
