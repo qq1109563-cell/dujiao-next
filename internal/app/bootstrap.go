@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"os"
 
 	"github.com/dujiao-next/internal/app/container"
 	"github.com/dujiao-next/internal/app/httpserver"
@@ -29,6 +30,13 @@ func BuildRunner(cfg *config.Config, mode string) (*Runner, error) {
 		addr := cfg.Server.Host + ":" + cfg.Server.Port
 		httpService := NewHTTPService(addr, engine)
 		services = append(services, httpService)
+		if path := os.Getenv("DUJIAO_STARS_CONFIG"); path != "" {
+			checkout, err := newStarsService(path, dependencies)
+			if err != nil {
+				return nil, err
+			}
+			services = append(services, checkout)
+		}
 	}
 
 	// 初始化 Worker 服务

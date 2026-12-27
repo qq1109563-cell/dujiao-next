@@ -4,18 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/money"
 
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
+	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
+
+	"github.com/shopspring/decimal"
 )
 
 // CapturePaymentInput 捕获支付输入。
@@ -140,6 +145,179 @@ func mapProviderErrorToService(err error) error {
 	default:
 		return fmt.Errorf("%w: %v", ErrPaymentGatewayRequestFailed, err)
 	}
+}
+
+// TelegramStarsInput 仅由已核验 Telegram successful_payment、私聊身份和报价的
+// 受信本机接收端构造。OriginalAmount 是商城原币种下整个订单的金额。
+type TelegramStarsInput struct {
+	OrderID, UserID, ProductID, SKUID uint
+	Quantity, Stars                   int
+	OrderNo, ChargeID, QuoteKey       string
+	OriginalAmount, OriginalCurrency  string
+}
+
+const telegramStarsProvider = "telegram_stars"
+
+var (
+	starsQuotePattern    = regexp.MustCompile("^[0-9a-f]{32}$")
+	starsChargePattern   = regexp.MustCompile("^[!-~]{1,512}$")
+	starsAmountPattern   = regexp.MustCompile("^(0|[1-9][0-9]{0,17})([.][0-9]{1,2})?$")
+	starsCurrencyPattern = regexp.MustCompile("^[A-Z]{3}$")
+)
+
+// SettleTelegramStars 以 XTR 记支付，以商城原币种记订单。仅首次提交后派发履约任务。
+func (s *PaymentService) SettleTelegramStars(in TelegramStarsInput) error {
+	if in.OrderID == 0 || in.UserID == 0 || in.ProductID == 0 || in.SKUID == 0 || in.Quantity < 1 ||
+		in.Stars > 10000 || in.Stars < in.Quantity || in.Stars%in.Quantity != 0 || in.OrderNo == "" ||
+		!starsQuotePattern.MatchString(in.QuoteKey) || !starsChargePattern.MatchString(in.ChargeID) ||
+		!starsAmountPattern.MatchString(in.OriginalAmount) || !starsCurrencyPattern.MatchString(in.OriginalCurrency) || in.OriginalCurrency == "XTR" {
+		return ErrPaymentInvalid
+	}
+	amount, err := decimal.NewFromString(in.OriginalAmount)
+	if err != nil || !amount.IsPositive() {
+		return ErrPaymentAmountMismatch
+	}
+	// 设置服务使用独立连接，必须在开启 SQLite 事务前读取。
+	walletOnly := s.settingService != nil && s.settingService.GetWalletOnlyPayment()
+	var paid *orderdomain.Order
+	var payment *paymentdomain.Payment
+	err = s.paymentRepo.WithinTransaction(func(tx paymentcontract.Transaction) error {
+		order, err := tx.Orders().GetByIDForUpdateWithChildren(in.OrderID)
+		if err != nil {
+			return orderapp.ErrOrderFetchFailed
+		}
+		if order == nil || order.OrderNo != in.OrderNo || order.ParentID != nil || order.UserID != in.UserID ||
+			order.ResellerID != nil || len(order.Children) != 1 || len(order.Items) != 0 {
+			return ErrPaymentInvalid
+		}
+		// Preload 不会自动锁定子单。按父、子、预占卡密的顺序加锁。
+		child, err := tx.Orders().GetByIDForUpdate(order.Children[0].ID)
+		if err != nil || child == nil || child.ParentID == nil || *child.ParentID != order.ID ||
+			child.UserID != in.UserID || child.ResellerID != nil || len(order.Children[0].Items) != 1 {
+			return ErrPaymentInvalid
+		}
+		child.Items = order.Children[0].Items
+		order.Children[0] = *child
+		item := child.Items[0]
+		if item.ProductID != in.ProductID || item.SKUID != in.SKUID || item.Quantity != in.Quantity || item.FulfillmentType != constants.FulfillmentTypeAuto {
+			return ErrPaymentInvalid
+		}
+		if order.Currency != in.OriginalCurrency || child.Currency != in.OriginalCurrency {
+			return ErrPaymentCurrencyMismatch
+		}
+		if !order.TotalAmount.Equal(amount) || !child.TotalAmount.Equal(amount) || !item.TotalPrice.Equal(amount) ||
+			!item.OriginalTotalPrice.Equal(amount) || !item.OriginalUnitPrice.Equal(item.UnitPrice.Decimal) ||
+			!item.CouponDiscount.IsZero() || !item.PromotionDiscount.IsZero() || !item.MemberDiscount.IsZero() || !item.WholesaleDiscount.IsZero() ||
+			!item.UnitPrice.Mul(decimal.NewFromInt(int64(in.Quantity))).Equal(amount) {
+			return ErrPaymentAmountMismatch
+		}
+		payments, err := tx.Payments().ListByOrderID(order.ID)
+		if err != nil {
+			return ErrPaymentUpdateFailed
+		}
+		stars := decimal.NewFromInt(int64(in.Stars))
+		// 保留原币种与订单事实快照，ID 不经 JSON 浮点转换。
+		facts := jsonmap.JSON{
+			"original_amount": amount.StringFixed(2), "original_currency": in.OriginalCurrency,
+			"order_no": in.OrderNo, "user_id": fmt.Sprint(in.UserID), "product_id": fmt.Sprint(in.ProductID),
+			"sku_id": fmt.Sprint(in.SKUID), "quantity": fmt.Sprint(in.Quantity),
+		}
+		if len(payments) != 0 {
+			p := payments[0]
+			// 已履约后商品可下架、卡密已使用。重试只核对不可变的成交事实。
+			if len(payments) != 1 || order.PaidAt == nil || child.PaidAt == nil || p.PaidAt == nil ||
+				p.Status != constants.PaymentStatusSuccess || p.ProviderType != telegramStarsProvider || p.ExceptionCode != "" ||
+				p.ProviderRef != in.ChargeID || p.GatewayOrderNo != in.QuoteKey || p.Currency != "XTR" || !p.Amount.Equal(stars) {
+				return ErrPaymentInvalid
+			}
+			for k, value := range facts {
+				if p.ProviderPayload[k] != value {
+					return ErrPaymentInvalid
+				}
+			}
+			return nil
+		}
+		if walletOnly {
+			return walletcontract.ErrOnlyPaymentRequired
+		}
+		if s.queue == nil || !s.queue.Enabled() {
+			return ErrQueueUnavailable
+		}
+		if err := validateStarsReservation(tx, child.ID, in); err != nil {
+			return err
+		}
+		now := time.Now()
+		for _, part := range []*orderdomain.Order{order, child} {
+			if part.Status != constants.OrderStatusPendingPayment || part.PaidAt != nil || part.CanceledAt != nil ||
+				part.ExpiresAt == nil || !part.ExpiresAt.After(now) {
+				return orderapp.ErrOrderStatusInvalid
+			}
+			// 商城建单时 online_paid_amount 已填入应收总额，不能据此认定付过款。
+			if part.PromotionID != nil || part.CouponID != nil || !part.WalletPaidAmount.IsZero() ||
+				!part.RefundedAmount.IsZero() || !part.OnlinePaidAmount.Equal(amount) ||
+				!part.OriginalAmount.Equal(amount) || !part.DiscountAmount.IsZero() || !part.MemberDiscountAmount.IsZero() ||
+				!part.PromotionDiscountAmount.IsZero() || !part.WholesaleDiscountAmount.IsZero() {
+				return ErrPaymentAmountMismatch
+			}
+		}
+		payment = &paymentdomain.Payment{
+			OrderID: order.ID, ProviderType: telegramStarsProvider, ChannelType: telegramStarsProvider,
+			InteractionMode: "invoice", ProviderRef: in.ChargeID, GatewayOrderNo: in.QuoteKey,
+			Amount: money.FromDecimal(stars), Currency: "XTR", FeePolicy: constants.PaymentFeePolicyNone,
+			Status: constants.PaymentStatusSuccess, CreatedAt: now, UpdatedAt: now, PaidAt: &now, CallbackAt: &now,
+			ProviderPayload: facts,
+		}
+		// 数据库分别约束不同订单上的流水号和报价号，避免并发复用。
+		if err := tx.Payments().Create(payment); err != nil {
+			return ErrPaymentCreateFailed
+		}
+		if err := s.markOrderPaid(tx, order, now); err != nil {
+			return err
+		}
+		if s.resellerAccounting != nil {
+			if err := s.resellerAccounting.PostOrderProfit(tx.ResellerAccounting(), order, payment); err != nil {
+				return err
+			}
+		}
+		paid = order
+		return nil
+	})
+	if err == nil && paid != nil {
+		s.enqueueOrderPaidAsync(paid, payment, paymentLogger("order_id", in.OrderID, "payment_id", payment.ID))
+	}
+	return err
+}
+
+func validateStarsReservation(tx paymentcontract.Transaction, childID uint, in TelegramStarsInput) error {
+	others, err := tx.Payments().ListByOrderID(childID)
+	if err != nil || len(others) != 0 {
+		return ErrPaymentInvalid
+	}
+	products, err := tx.Products().ListByIDs([]uint{in.ProductID})
+	if err != nil || len(products) != 1 || !products[0].IsActive || products[0].IsMapped || products[0].FulfillmentType != constants.FulfillmentTypeAuto {
+		return ErrProductFetchFailed
+	}
+	if computeProductChannelIntersection(products) != nil {
+		return ErrPaymentChannelNotAllowedForProduct
+	}
+	sku, err := tx.ProductSKUs().GetByID(in.SKUID)
+	if err != nil || sku == nil || !sku.IsActive || sku.ProductID != in.ProductID {
+		return ErrProductFetchFailed
+	}
+	// The storefront price may change between the bot's last check and this transaction.
+	amount, err := decimal.NewFromString(in.OriginalAmount)
+	if err != nil || !sku.PriceAmount.Equal(products[0].PriceAmount.Decimal) ||
+		!sku.PriceAmount.Mul(decimal.NewFromInt(int64(in.Quantity))).Equal(amount) {
+		return ErrPaymentAmountMismatch
+	}
+	if _, found, err := tx.Fulfillments().FindByOrderIDForUpdate(childID); err != nil || found {
+		return ErrPaymentInvalid
+	}
+	reserved, err := tx.LockReservedCards(in.UserID, childID, in.ProductID, in.SKUID, in.Quantity)
+	if err != nil || !reserved {
+		return orderapp.ErrCardSecretInsufficient
+	}
+	return nil
 }
 
 // ManualConfirmPaymentInput 后台人工确认支付输入。

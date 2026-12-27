@@ -41,4 +41,6 @@ type Transaction interface {
 	ordercontract.Transaction
 	Payments() Store
 	PaymentChannels() ChannelStore
+	// LockReservedCards locks the payer and the existing reservation without reading card contents.
+	LockReservedCards(userID, orderID, productID, skuID uint, quantity int) (bool, error)
 }

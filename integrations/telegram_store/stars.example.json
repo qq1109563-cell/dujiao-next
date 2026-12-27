@@ -1,0 +1,6 @@
+{
+  "Enabled": false,
+  "Socket": "/run/dujiao-stars/checkout.sock",
+  "CredentialFile": "/etc/dujiao-stars/service.key",
+  "Offers": []
+}

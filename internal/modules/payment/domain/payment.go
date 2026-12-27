@@ -54,7 +54,7 @@ func ExtractPayerIPCheck(payload jsonmap.JSON) *PayerIPCheckSummary {
 	}
 }
 
-// Payment 支付记录
+// Payment 支付记录。Stars 流水和报价各自只能使用一次，即使软删除也不能重用。
 type Payment struct {
 	ID                    uint                 `gorm:"primarykey" json:"id"`                                             // 主键
 	OrderID               uint                 `gorm:"index;not null" json:"order_id"`                                   // 订单ID
@@ -70,22 +70,22 @@ type Payment struct {
 	Currency              string               `gorm:"not null" json:"currency"`                                         // 币种
 	Status                string               `gorm:"index;not null" json:"status"`                                     // 支付状态
 	ExceptionCode         string               `gorm:"type:varchar(64);index" json:"exception_code,omitempty"`           // 迟到/重复成功等需人工关注的异常
-	ProviderRef           string               `gorm:"index" json:"provider_ref"`                                        // 第三方流水号
-	GatewayOrderNo        string               `gorm:"index;size:64" json:"gateway_order_no"`                            // 网关侧订单号
-	ProviderPayload       jsonmap.JSON         `gorm:"type:json" json:"provider_payload"`                                // 第三方回调数据
-	PayURL                string               `gorm:"type:text" json:"pay_url"`                                         // 跳转链接
-	QRCode                string               `gorm:"type:text" json:"qr_code"`                                         // 二维码内容/地址
-	CreatedAt             time.Time            `gorm:"index" json:"created_at"`                                          // 创建时间
-	UpdatedAt             time.Time            `gorm:"index" json:"updated_at"`                                          // 更新时间
-	PaidAt                *time.Time           `gorm:"index" json:"paid_at"`                                             // 支付时间
-	ExpiredAt             *time.Time           `gorm:"index" json:"expired_at"`                                          // 过期时间
-	SupersededAt          *time.Time           `gorm:"index" json:"superseded_at,omitempty"`                             // 被新支付链接替换的时间
-	SupersededByPaymentID *uint                `gorm:"index" json:"superseded_by_payment_id,omitempty"`                  // 替换此记录的新支付ID
-	CallbackAt            *time.Time           `gorm:"index" json:"callback_at"`                                         // 回调时间
-	DeletedAt             *time.Time           `gorm:"index" json:"-"`                                                   // 软删除时间
-	ChannelName           string               `gorm:"-" json:"channel_name,omitempty"`                                  // 支付渠道名称（非数据库字段，JOIN 填充）
-	DisplayChannelType    string               `gorm:"-" json:"display_channel_type,omitempty"`                          // 展示用渠道类型（非数据库字段）
-	PayerIPCheck          *PayerIPCheckSummary `gorm:"-" json:"payer_ip_check,omitempty"`                                // 付款人 IP 一致性校验摘要（非数据库字段）
+	ProviderRef           string               `gorm:"index;uniqueIndex:uidx_stars_charge,where:provider_type = 'telegram_stars'" json:"provider_ref"`
+	GatewayOrderNo        string               `gorm:"index;size:64;uniqueIndex:uidx_stars_quote,where:provider_type = 'telegram_stars'" json:"gateway_order_no"`
+	ProviderPayload       jsonmap.JSON         `gorm:"type:json" json:"provider_payload"`               // 第三方回调数据
+	PayURL                string               `gorm:"type:text" json:"pay_url"`                        // 跳转链接
+	QRCode                string               `gorm:"type:text" json:"qr_code"`                        // 二维码内容/地址
+	CreatedAt             time.Time            `gorm:"index" json:"created_at"`                         // 创建时间
+	UpdatedAt             time.Time            `gorm:"index" json:"updated_at"`                         // 更新时间
+	PaidAt                *time.Time           `gorm:"index" json:"paid_at"`                            // 支付时间
+	ExpiredAt             *time.Time           `gorm:"index" json:"expired_at"`                         // 过期时间
+	SupersededAt          *time.Time           `gorm:"index" json:"superseded_at,omitempty"`            // 被新支付链接替换的时间
+	SupersededByPaymentID *uint                `gorm:"index" json:"superseded_by_payment_id,omitempty"` // 替换此记录的新支付ID
+	CallbackAt            *time.Time           `gorm:"index" json:"callback_at"`                        // 回调时间
+	DeletedAt             *time.Time           `gorm:"index" json:"-"`                                  // 软删除时间
+	ChannelName           string               `gorm:"-" json:"channel_name,omitempty"`                 // 支付渠道名称（非数据库字段，JOIN 填充）
+	DisplayChannelType    string               `gorm:"-" json:"display_channel_type,omitempty"`         // 展示用渠道类型（非数据库字段）
+	PayerIPCheck          *PayerIPCheckSummary `gorm:"-" json:"payer_ip_check,omitempty"`               // 付款人 IP 一致性校验摘要（非数据库字段）
 }
 
 // TableName 指定表名
