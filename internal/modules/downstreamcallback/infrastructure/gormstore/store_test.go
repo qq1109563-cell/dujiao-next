@@ -56,7 +56,10 @@ func TestStoreFiltersPendingAndCredentialLists(t *testing.T) {
 		{OrderID: 3, ApiCredentialID: 5, CallbackURL: "https://three.example", CallbackStatus: downstreamdomain.StatusSent},
 		{OrderID: 4, ApiCredentialID: 6, CallbackURL: "https://four.example", CallbackStatus: downstreamdomain.StatusPending},
 	}
+	// Multiple rows can share one timestamp, including on systems with a coarse clock.
+	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, ref := range refs {
+		ref.CreatedAt = stamp
 		if err := store.Create(ref); err != nil {
 			t.Fatalf("create ref for order %d: %v", ref.OrderID, err)
 		}
