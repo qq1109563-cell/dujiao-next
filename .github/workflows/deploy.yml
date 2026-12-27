@@ -1,0 +1,149 @@
+name: Deploy
+run-name: "Store · ${{ inputs.mode || 'check' }} · ${{ github.actor }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'verify 演练并同步定制分支 / deploy 发布 / rollback 回退上次发布'
+        type: choice
+        required: true
+        default: verify
+        options: [verify, deploy, rollback]
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storefront-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && inputs.mode != 'rollback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.merge.outputs.sha }}
+      base: ${{ steps.merge.outputs.base }}
+      digest: ${{ steps.digest.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge main with custom checkout in a temporary checkout
+        id: merge
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse refs/remotes/origin/feat/telegram-checkout)
+          sha=$(bash scripts/ops/candidate.sh "$GITHUB_SHA" "$base")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          git switch --detach "$sha"
+          git merge-base --is-ancestor "$base" HEAD
+          git merge-base --is-ancestor "$GITHUB_SHA" HEAD
+          test -s integrations/telegram_store/checkout.py
+          test -s internal/app/stars.go
+          echo "Candidate: $sha" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.11.1'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - name: Run tests and build storefront with embedded frontends
+        env:
+          REVISION: ${{ steps.merge.outputs.sha }}
+        run: |
+          bash scripts/ops/test-build-store.sh
+          bash scripts/ops/build-store.sh "$REVISION" "$RUNNER_TEMP/store-build"
+      - id: digest
+        run: |
+          cd "$RUNNER_TEMP/store-build"
+          sha256sum --check --strict SHA256SUMS
+          echo "digest=$(sha256sum dujiao-next | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          cat version.txt SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/store-build/
+          if-no-files-found: error
+          retention-days: 7
+
+  deliver:
+    if: >-
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (inputs.mode == 'rollback' || needs.build.result == 'success')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Verify refs before using the production environment
+        id: refs
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+          BASE: ${{ needs.build.outputs.base }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse origin/main) == "$GITHUB_SHA" ]]
+          if [[ $MODE != rollback ]]; then
+            [[ $(git rev-parse origin/feat/telegram-checkout) == "$BASE" ]]
+            [[ $(bash scripts/ops/candidate.sh "$GITHUB_SHA" "$BASE") == "$SHA" ]]
+            git merge-base --is-ancestor "$BASE" "$SHA"
+            if git rev-parse -q --verify origin/production > /dev/null; then
+              git merge-base --is-ancestor origin/production "$SHA"
+            fi
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: inputs.mode != 'rollback'
+        with:
+          name: store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/store-build
+      - name: Validate build digest
+        if: inputs.mode != 'rollback'
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          cd "$RUNNER_TEMP/store-build"
+          [[ $(sha256sum dujiao-next | cut -d ' ' -f1) == "$DIGEST" ]]
+      - name: Run restricted server operation
+        env:
+          DEPLOY_KEY: ${{ secrets.STORE_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.STORE_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.STORE_HOST }}
+          MODE: ${{ inputs.mode }}
+          REVISION: ${{ needs.build.outputs.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          bash scripts/ops/ship-store.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Advance tested branches without rewriting history
+        if: inputs.mode != 'rollback'
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          refs=("$SHA:refs/heads/feat/telegram-checkout")
+          if [[ $MODE == deploy ]]; then refs+=("$SHA:refs/heads/production"); fi
+          git push --atomic origin "${refs[@]}"
+          echo "Passed: $MODE · $SHA" >> "$GITHUB_STEP_SUMMARY"
