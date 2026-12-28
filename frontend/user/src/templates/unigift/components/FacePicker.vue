@@ -1,19 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLocalized } from '../../../composables/useProduct'
 import { appleFace, offerState, type Product } from '../catalog'
 
-defineProps<{ products: Product[]; selected: string }>()
+const props = defineProps<{ products: Product[]; selected: string }>()
 defineEmits<{ select: [product: Product] }>()
 const { t } = useI18n()
 const { siteCurrency } = useLocalized()
 const stateLabel = { pending: 'unigift.soon', out: 'unigift.later', ready: 'unigift.available' }
+const states = computed(() => props.products.map(item => offerState(item, siteCurrency.value)))
+const mixed = computed(() => states.value.includes('ready') && states.value.some(state => state !== 'ready'))
 </script>
 
 <template>
   <div role="group" :aria-label="t('unigift.detail.faceLabel')" class="ug-faces">
-    <button v-for="item in products" :key="item.slug" type="button" :aria-pressed="item.slug === selected"
-      :aria-label="t('unigift.detail.faceValue', { amount: appleFace(item) }) + ' · ' + t(stateLabel[offerState(item, siteCurrency)])"
+    <button v-for="(item, i) in products" :key="item.slug" type="button" :aria-pressed="item.slug === selected"
+      :class="{ 'ug-faces__unavailable': mixed && states[i] !== 'ready' }"
+      :title="t(stateLabel[states[i]!])"
+      :aria-label="t('unigift.detail.faceValue', { amount: appleFace(item) }) + ' · ' + t(stateLabel[states[i]!])"
       @click="$emit('select', item)">
       ${{ appleFace(item) }}
     </button>
@@ -36,7 +41,8 @@ const stateLabel = { pending: 'unigift.soon', out: 'unigift.later', ready: 'unig
   letter-spacing: -.02em;
   transition: border-color .15s, background .15s, transform .15s;
 }
-.ug-faces button[aria-pressed=true] { border-color: var(--ug-text); box-shadow: inset 0 0 0 1px var(--ug-text); background: #fbfbfc; }
+.ug-faces button.ug-faces__unavailable:not([aria-pressed=true]) { color: #676770; border-style: dashed; background: #f6f6f8; }
+.ug-faces button[aria-pressed=true] { color: #fff; border-color: var(--ug-text); background: var(--ug-text); }
 @media (hover:hover) { .ug-faces button:hover { border-color: var(--ug-text); } }
 .ug-faces button:active { transform: scale(.97); }
 @media (max-width: 374px) { .ug-faces button { min-width: 42px; padding: 0 5px; font-size: 14px; } }

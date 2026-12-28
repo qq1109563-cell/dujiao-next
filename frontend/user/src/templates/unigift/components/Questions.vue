@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Plus } from 'lucide-vue-next'
 
+defineProps<{ generic?: boolean }>()
 const { t } = useI18n()
 const route = useRoute()
 const topics = [
@@ -32,8 +33,8 @@ onMounted(reveal)
   <section class="ug-questions" aria-labelledby="ug-help-title">
     <h2 id="ug-help-title">{{ t('unigift.questions') }}</h2>
     <div class="ug-faq-list">
-      <details v-for="topic in topics" :id="topic.id" :key="topic.id">
-        <summary>{{ t('unigift.' + topic.question) }}<Plus :size="20" :stroke-width="1.7" aria-hidden="true" /></summary>
+      <details v-for="topic in generic ? topics.filter(item => ['delivery', 'refund'].includes(item.id)) : topics" :id="topic.id" :key="topic.id">
+        <summary>{{ t(generic && topic.id === 'delivery' ? 'unigift.store.orderGuide' : 'unigift.' + topic.question) }}<Plus :size="20" :stroke-width="1.7" aria-hidden="true" /></summary>
         <div class="ug-answer">
           <p>{{ t('unigift.' + topic.answer) }}</p>
           <a v-if="topic.id === 'redeem'" class="ug-link" href="https://support.apple.com/118242" target="_blank" rel="noopener noreferrer">

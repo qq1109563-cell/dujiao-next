@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { productAPI, categoryAPI } from '../api'
 import { buildCategoryGroups, createCategoryMap, normalizeCategoryParentId, type PublicCategory } from '../utils/category'
@@ -6,6 +6,7 @@ import { debounceAsync } from '../utils/debounce'
 import { resetListScrollSignal, resolveListScrollSignal } from '../utils/listScrollSignal'
 
 export interface UseProductListOptions {
+  searchTerm?: (keyword: string) => string
   pageSize?: number
   homeRouteName?: string
   /** 翻页后滚动到的纵向位置，默认回到页面顶部 */
@@ -41,6 +42,7 @@ export function useProductList(options: UseProductListOptions = {}) {
   const categoryMap = computed(() => createCategoryMap(categories.value))
 
   let initializing = true
+  let disposed = false
   // 记录最近一次真正用于请求的页码/关键词，URL 监听据此判断是否需要重新加载。
   // 不能用 currentPage / searchQuery 比对：它们可能已被 changePage、清空搜索等提前改写过。
   let appliedPage = 1
@@ -143,7 +145,7 @@ export function useProductList(options: UseProductListOptions = {}) {
         params.category_id = selectedCategory.value
       }
       if (keyword) {
-        params.search = keyword
+        params.search = options.searchTerm?.(keyword) ?? keyword
       }
       const response = await productAPI.list(params)
       if (id !== requestId) return
@@ -288,7 +290,7 @@ export function useProductList(options: UseProductListOptions = {}) {
       if (initializing) return
       const page = readPageFromQuery()
       const keyword = readKeywordFromQuery()
-      if (page === appliedPage && keyword === appliedKeyword) return
+      if (page === appliedPage && keyword === appliedKeyword && searchQuery.value.trim() === keyword) return
       const keywordChanged = keyword !== appliedKeyword
       currentPage.value = page
       // 只在 URL 与输入框真正不一致时回写（后退/前进、外部链接）。
@@ -305,21 +307,31 @@ export function useProductList(options: UseProductListOptions = {}) {
   )
 
   const initialize = async () => {
+    const initialKeyword = readKeywordFromQuery()
+    searchQuery.value = initialKeyword
     await loadCategories()
+    if (disposed) return
     if (syncSelectedCategoryFromRoute()) {
       syncExpandedCategoryState()
     }
-    // 初始化时从 URL 恢复关键词和页码
+    // 分类加载期间输入的新关键词优先，除非用户已通过导航切换查询。
     const keyword = readKeywordFromQuery()
-    if (keyword) {
+    if (keyword !== initialKeyword || searchQuery.value === initialKeyword) {
       searchQuery.value = keyword
+      currentPage.value = readPageFromQuery()
+    } else {
+      currentPage.value = 1
+      syncQuery()
     }
-    currentPage.value = readPageFromQuery()
-    await loadProducts()
+    // 等初始化引起的 watcher 完成即可，首个商品请求期间也要响应搜索和切换分类。
+    await nextTick()
+    if (disposed) return
     initializing = false
+    await loadProducts()
   }
 
   const cleanup = () => {
+    disposed = true
     requestId++
     debouncedLoadProducts.cancel()
   }

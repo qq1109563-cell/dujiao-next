@@ -1,8 +1,20 @@
 <template>
   <div class="ug-detail ug-wrap" :aria-busy="loading">
-    <RouterLink :to="backToListTo" class="ug-detail__back">
-      <ChevronLeft :size="16" aria-hidden="true" />{{ t('productDetail.backToProducts') }}
-    </RouterLink>
+    <div class="ug-detail__toolbar">
+      <RouterLink :to="backToListTo" class="ug-detail__back">
+        <ChevronLeft :size="16" aria-hidden="true" />{{ t('productDetail.backToProducts') }}
+      </RouterLink>
+      <button v-if="!loading && shareUrl" ref="shareButton" type="button" class="ug-detail__share"
+        :aria-busy="copying" @click="copyProductLink">
+        <component :is="copied ? Check : Copy" :size="16" aria-hidden="true" />
+        <span role="status">{{ t(copied ? 'unigift.detailExtra.copied' : 'unigift.detailExtra.copy') }}</span>
+      </button>
+    </div>
+    <div v-if="manualLink && shareUrl" class="ug-detail__manual-link" @keydown.esc="closeManualLink">
+      <label for="ug-share-url">{{ t('unigift.detailExtra.copyManually') }}</label>
+      <input id="ug-share-url" ref="linkField" :value="shareUrl" type="url" dir="ltr" readonly @click="linkField?.select()" />
+      <button type="button" class="ug-icon" :aria-label="t('unigift.detailExtra.closeLink')" @click="closeManualLink"><X /></button>
+    </div>
     <div v-if="loading" class="ug-detail__layout ug-detail__loading" role="status">
       <span class="sr-only">{{ t('common.loading') }}</span>
       <div class="theme-skeleton" />
@@ -13,8 +25,8 @@
       <button type="button" class="ug-button" @click="loadProduct">{{ t('errorBoundary.retry') }}</button>
     </div>
     <template v-else>
-      <div class="ug-detail__layout">
-        <div class="ug-detail__media">
+      <div class="ug-detail__layout" :class="{ 'ug-detail__layout--text': !face && !images.length }">
+        <div v-if="face || images.length" class="ug-detail__media">
           <GiftArt v-if="face !== null && (!currentImage || currentImage === images[0])" :key="product.slug" :product="product" :face="face" />
           <figure v-else class="ug-detail__image">
             <img v-if="currentImage && !failedImages.has(currentImage)" :src="currentImage" :alt="title"
@@ -32,14 +44,19 @@
 
         <section class="ug-detail__selection" aria-labelledby="ug-detail-title">
           <h1 id="ug-detail-title">{{ title }}</h1>
-          <p v-if="face !== null" class="ug-detail__region">
-            <Globe2 :size="17" aria-hidden="true" />{{ t('unigift.detail.region') }}
-          </p>
+          <button v-if="face !== null" type="button" class="ug-detail__region" :title="t('unigift.detailExtra.showRegion')"
+            aria-controls="ug-region-help" @click="revealRegion">
+            <Globe2 :size="17" aria-hidden="true" />{{ t('unigift.detail.region') }}<CircleHelp :size="16" aria-hidden="true" />
+            <span class="sr-only">{{ t('unigift.detailExtra.showRegion') }}</span>
+          </button>
           <p v-else-if="description" class="ug-detail__description">{{ description }}</p>
           <div v-if="face !== null" ref="faceChoices" class="ug-detail__choices" tabindex="-1">
             <div class="ug-detail__line">
               <h2 v-if="showPicker">{{ t('unigift.detail.faceLabel') }}</h2>
-              <span class="ug-detail__face">{{ t('unigift.detail.faceValue', { amount: face }) }}</span>
+              <span v-if="showPicker && readyFaces.length && readyFaces.length < family.length" class="ug-detail__face ug-detail__in-stock">
+                {{ t(available ? 'unigift.detailExtra.readyFaces' : 'unigift.detailExtra.otherFaces', { count: readyFaces.length }) }}
+              </span>
+              <span v-else class="ug-detail__face">{{ showPicker ? t('unigift.usd') : t('unigift.detail.faceValue', { amount: face }) }}</span>
             </div>
             <FacePicker v-if="showPicker" :products="family" :selected="product.slug" @select="chooseFace" />
           </div>
@@ -78,21 +95,24 @@
             <p v-for="rule in getPromotionRules(product)" :key="rule.id">{{ formatPromotionRule(rule) }}</p>
           </div>
           <div class="ug-detail__facts">
-            <span v-if="available && selectedSku"><CircleCheck :size="16" aria-hidden="true" />{{ skuStockText(selectedSku) }}</span>
-            <span>{{ getPurchaseTypeLabel(product.purchase_type) }}</span>
-            <span>{{ getFulfillmentTypeLabel(product.fulfillment_type) }}</span>
+            <span v-if="available && selectedSku" class="ug-detail__in-stock"><CircleCheck :size="16" aria-hidden="true" />{{ skuStockText(selectedSku) }}</span>
+            <span><UserRound :size="16" aria-hidden="true" />{{ getPurchaseTypeLabel(product.purchase_type) }}</span>
+            <span><PackageCheck :size="16" aria-hidden="true" />{{ getFulfillmentTypeLabel(product.fulfillment_type) }}</span>
+            <StockWatch v-if="face && offerState(product, siteCurrency) !== 'ready'" :slug="product.slug" />
           </div>
-          <StockWatch v-if="face && offerState(product, siteCurrency) !== 'ready'" :slug="product.slug" />
 
           <div ref="actions" class="ug-detail__actions">
             <p v-if="warning" role="alert" class="ug-detail__warning">{{ warning }}</p>
             <div v-if="available" class="ug-detail__amount" aria-live="polite" aria-atomic="true">
-              <small>{{ priceLabel }}</small>
+              <small><span v-if="face && quantity === 1" class="ug-detail__mobile-selection">{{ t('unigift.detailExtra.current', { amount: 'US$' + face }) }}</span>{{ priceLabel }}</small>
               <strong>{{ subtotal }}</strong>
               <span v-if="quantity > 1">{{ formatSale(price.final, siteCurrency) }} × {{ quantity }}</span>
               <s v-else-if="price.original != null">{{ formatSale(price.original, siteCurrency) }}</s>
             </div>
-            <strong v-else-if="!allVariantsUnavailable" class="ug-detail__availability" role="status">{{ unavailableText }}</strong>
+            <div v-else class="ug-detail__unavailable">
+              <small v-if="face" class="ug-detail__mobile-selection">{{ t('unigift.detailExtra.current', { amount: 'US$' + face }) }}</small>
+              <strong class="ug-detail__availability" role="status">{{ unavailableText }}</strong>
+            </div>
             <div v-if="available" class="ug-detail__controls">
               <button v-if="requiresLogin" class="ug-button" type="button" @click="goLogin">{{ t('productDetail.loginToBuy') }}</button>
               <template v-else>
@@ -116,52 +136,56 @@
         </section>
       </div>
 
-      <div :key="product.slug" class="ug-detail__help">
-        <template v-if="face !== null">
-          <details>
-            <summary>{{ t('unigift.detail.regionHelp') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
-            <p>{{ t('unigift.detail.regionGuide') }}</p>
+      <div v-if="face !== null || body || relatedPosts.length" :key="product.slug" class="ug-detail__help">
+        <h2>{{ t('unigift.detailExtra.guide') }}</h2>
+        <div>
+          <template v-if="face !== null">
+            <details id="ug-region-help" ref="regionHelp">
+              <summary>{{ t('unigift.detail.regionHelp') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
+              <p>{{ t('unigift.detail.regionGuide') }}</p>
+            </details>
+            <details>
+              <summary>{{ t('unigift.detail.orderHelp') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
+              <p>{{ t('unigift.detail.orderGuide') }}</p>
+              <RouterLink v-if="product.purchase_type === 'guest'" to="/guest/orders">{{ t('navbar.guestOrders') }}</RouterLink>
+              <RouterLink to="/about">{{ t('unigift.detail.help') }}</RouterLink>
+            </details>
+            <details>
+              <summary>{{ t('unigift.detail.redeemHelp') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
+              <p>{{ t('unigift.detail.redeemGuide') }}</p>
+            </details>
+          </template>
+          <details v-if="body" :open="face === null">
+            <summary>{{ t('productDetail.details') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
+            <div v-html="body" class="ug-detail__content prose max-w-none" />
           </details>
-          <details>
-            <summary>{{ t('unigift.detail.orderHelp') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
-            <p>{{ t('unigift.detail.orderGuide') }}</p>
-            <RouterLink v-if="product.purchase_type === 'guest'" to="/guest/orders">{{ t('navbar.guestOrders') }}</RouterLink>
-            <RouterLink to="/about">{{ t('unigift.detail.help') }}</RouterLink>
+          <details v-if="relatedPosts.length">
+            <summary>{{ t('productDetail.relatedPosts') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
+            <RouterLink v-for="post in relatedPosts" :key="post.slug" class="ug-detail__article" :to="{ name: 'blog-detail', params: { slug: post.slug } }">
+              <span>{{ getLocalizedText(post.title) }}</span><time>{{ formatRelatedPostDate(post.published_at) }}</time>
+            </RouterLink>
           </details>
-          <details>
-            <summary>{{ t('unigift.detail.redeemHelp') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
-            <p>{{ t('unigift.detail.redeemGuide') }}</p>
-          </details>
-        </template>
-        <details v-if="body" :open="face === null">
-          <summary>{{ t('productDetail.details') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
-          <div v-html="body" class="ug-detail__content prose max-w-none" />
-        </details>
-        <details v-if="relatedPosts.length">
-          <summary>{{ t('productDetail.relatedPosts') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
-          <RouterLink v-for="post in relatedPosts" :key="post.slug" class="ug-detail__article" :to="{ name: 'blog-detail', params: { slug: post.slug } }">
-            <span>{{ getLocalizedText(post.title) }}</span><time>{{ formatRelatedPostDate(post.published_at) }}</time>
-          </RouterLink>
-        </details>
+        </div>
       </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ChevronDown, ChevronLeft, CircleCheck, Globe2, ImageOff, Link2, Minus, Plus, ShoppingBag,
+  Check, ChevronDown, ChevronLeft, CircleCheck, CircleHelp, Copy, Globe2, ImageOff, Link2, Minus, PackageCheck, Plus, ShoppingBag, UserRound, X,
 } from 'lucide-vue-next'
 import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
 import { processHtmlForDisplay } from '../../utils/content'
+import { copyText } from '../../utils/clipboard'
 import { isDetailPriceHidden, resolveDetailPrice } from '../../utils/detailPrice'
 import { amountToCents, centsToAmount } from '../../utils/money'
 import { formatSkuSpecValues } from '../../utils/sku'
-import { appleFace, formatSale, hidePrice, loadAppleFamily, offerState, supportLink, type Product } from './catalog'
+import { appleFace, formatSale, hidePrice, loadAppleFamily, offerState, safeLink, supportLink, type Product } from './catalog'
 import FacePicker from './components/FacePicker.vue'
 import GiftArt from './components/GiftArt.vue'
 import StockWatch from './components/StockWatch.vue'
@@ -205,6 +229,64 @@ watch(() => stock.latest, items => {
   if (next && offerState(next, siteCurrency.value) !== offerState(current, siteCurrency.value)) void loadProduct()
 })
 const faceChoices = ref<HTMLElement>()
+const regionHelp = ref<HTMLDetailsElement>()
+const shareButton = ref<HTMLButtonElement>()
+const linkField = ref<HTMLInputElement>()
+const copying = ref(false)
+const copied = ref(false)
+const manualLink = ref(false)
+let copyTimer: number | undefined
+let copyAttempt = 0
+// Resolve a fresh product path so a direct checkout, referral or query is never shared.
+const shareUrl = computed(() => {
+  const slug = product.value?.slug
+  if (!slug || slug !== route.params.slug) return ''
+  const site = safeLink(appStore.config?.brand?.site_url)
+  const origin = /^https?:/i.test(site) ? new URL(site).origin : window.location.origin
+  if (!/^https?:/i.test(origin)) return ''
+  return origin + router.resolve({ name: 'product-detail', params: { slug } }).path
+})
+function resetCopy() {
+  copyAttempt++
+  window.clearTimeout(copyTimer)
+  copying.value = copied.value = manualLink.value = false
+}
+watch(shareUrl, resetCopy)
+onBeforeUnmount(resetCopy)
+async function copyProductLink() {
+  const url = shareUrl.value
+  if (!url || copying.value) return
+  resetCopy()
+  const attempt = copyAttempt
+  copying.value = true
+  try {
+    // The legacy clipboard API cannot reliably report success in embedded browsers.
+    if (!navigator.clipboard?.writeText) throw new Error()
+    await copyText(url)
+    if (attempt !== copyAttempt) return
+    copied.value = true
+    copyTimer = window.setTimeout(() => { copied.value = false }, 2200)
+  } catch {
+    if (attempt !== copyAttempt) return
+    manualLink.value = true
+    await nextTick()
+    linkField.value?.focus()
+    linkField.value?.select()
+  } finally {
+    if (attempt === copyAttempt) copying.value = false
+  }
+}
+function closeManualLink() {
+  resetCopy()
+  shareButton.value?.focus()
+}
+function revealRegion() {
+  const panel = regionHelp.value
+  if (!panel) return
+  panel.open = true
+  panel.querySelector('summary')?.focus({ preventScroll: true })
+  panel.scrollIntoView({ block: 'start' })
+}
 const actions = ref<HTMLElement>()
 // An error or a long translated subtotal can wrap. Reserve the actual bar height, including the iOS safe area.
 watch(actions, (bar, _, cleanup) => {
@@ -228,9 +310,11 @@ watch(actions, (bar, _, cleanup) => {
 })
 const showPicker = computed(() => face.value !== null && family.value.length > 1
   && family.value.some(item => item.slug === product.value?.slug))
-const hasAlternative = computed(() => showPicker.value && family.value.some(item =>
-  item.slug !== product.value.slug && offerState(item, siteCurrency.value) === 'ready',
-))
+const readyFaces = computed(() => family.value.filter(item => offerState(
+  item.slug === product.value?.slug ? product.value : item, siteCurrency.value,
+) === 'ready'))
+const alternative = computed(() => readyFaces.value.find(item => item.slug !== product.value?.slug))
+const hasAlternative = computed(() => showPicker.value && !!alternative.value)
 
 // Fetch the denomination list in parallel with the detail. A catalog outage must not break a valid product URL.
 watch(() => appleFace({ slug: String(route.params.slug || '') }) !== null, async (isApple, _, onCleanup) => {
@@ -252,16 +336,17 @@ function chooseFace(item: Product) {
 }
 
 function revealFaces() {
-  faceChoices.value?.focus({ preventScroll: true })
-  faceChoices.value?.scrollIntoView({ block: 'center' })
+  const container = faceChoices.value
+  if (!container) return
+  const index = family.value.findIndex(row => row.slug === alternative.value?.slug)
+  const target = container.querySelectorAll('button')[index] ?? container
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: 'center' })
 }
 
 const hideSku = (sku: { price_amount?: string | number }) =>
   isDetailPriceHidden(product.value, sku, siteCurrency.value, hidePrice)
 const skuSoldOut = (sku: any) => !sku || sku.is_sold_out || sku.stock_status === 'out_of_stock' || !isSkuPurchasable(sku)
-const allVariantsUnavailable = computed(() => activeSkus.value.length > 1 && activeSkus.value.every(
-  (sku: any) => skuSoldOut(sku) || hideSku(sku),
-))
 const skuName = (sku: { spec_values?: unknown }, index: string | number) =>
   formatSkuSpecValues(sku.spec_values, locale.value) || t('unigift.detail.option', { number: Number(index) + 1 })
 const loneVariant = computed(() => activeSkus.value.length === 1

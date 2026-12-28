@@ -23,8 +23,6 @@ const art = computed(() => designs[face.value ?? 0] ?? geode)
 
 <template>
   <div class="ug-art" :class="{ 'ug-art--stack': stacked, 'ug-art--small': compact }" :data-face="face" aria-hidden="true">
-    <div v-if="stacked" class="ug-sheet ug-sheet--rear" />
-    <div v-if="stacked" class="ug-sheet ug-sheet--middle" />
     <div :key="product.slug" class="ug-sheet ug-sheet--front">
       <img v-if="custom && !failed" :src="source" alt="" class="ug-art__custom" @error="failed = true" />
       <template v-else-if="face">
@@ -68,14 +66,12 @@ const art = computed(() => designs[face.value ?? 0] ?? geode)
 .ug-sheet img.ug-art__custom { position: absolute; width: 100%; height: 100%; }
 .ug-art__amount { position: absolute; right: 7.2%; top: 10%; color: #313137; font: 600 3.3cqw/1.1 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; letter-spacing: -.045em; }
 .ug-art--stack { border-radius: 0; background: none; }
-.ug-art--stack .ug-sheet { width: 71%; }
-.ug-sheet--rear { transform: translate(7%, -20%) rotate(13deg); background: linear-gradient(106deg,#d4cfff,#eee9ff); }
-.ug-sheet--middle { transform: translate(-6%, -6%) rotate(-13deg); background: linear-gradient(145deg,#fff1ee,#ffd6cb); }
-.ug-art--stack .ug-sheet--front { transform: translate(1%, 10%) rotate(-4deg); }
+.ug-art--stack .ug-sheet { width: 100%; border-radius: 5.5cqw; box-shadow: inset 0 0 0 1px white, 0 0 0 1px #26223f0c, 0 3cqw 5cqw -2cqw #36294d22, 0 9cqw 13cqw -5cqw #28224038; }
+.ug-art--stack .ug-art__amount { font-size: 4.35cqw; letter-spacing: -.02em; }
 .ug-art--small { border-radius: 16px; }
 .ug-art--small .ug-sheet { width: 72%; }
 @media (prefers-reduced-motion: no-preference) {
-  .ug-sheet--front { animation: ug-place .34s cubic-bezier(.2,.7,.2,1); }
+  .ug-art:not(.ug-art--stack,.ug-art--small) .ug-sheet--front { animation: ug-place .34s cubic-bezier(.2,.7,.2,1); }
   @keyframes ug-place { from { opacity: .4; translate: 0 6px; } }
 }
 </style>
