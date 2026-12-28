@@ -9,6 +9,18 @@
   .ug-header { background: #ffffffe8; -webkit-backdrop-filter: saturate(160%) blur(24px); backdrop-filter: saturate(160%) blur(24px); }
 }
 .ug-header__in { display: flex; align-items: center; justify-content: space-between; height: var(--ug-header); gap: 20px; }
+.ug-header--scrolled { box-shadow: 0 3px 18px #1c17350a; border-bottom-color: #17162714; }
+@media (prefers-reduced-motion:no-preference) {
+  .ug-header--scrolled .ug-logo { transform: scale(.95); }
+  .ug-header { transition: box-shadow .2s, border-color .2s; }
+  .ug-header .ug-logo { transform-origin: left center; transition: transform .2s; }
+  .ug-dock a { transition: background-color .18s, color .18s; }
+  .ug-dock a:active svg { transform: scale(.91); }
+  .ug-dock a svg { transition: transform .18s; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .unigift .ug-header, .unigift .ug-dock { background: white; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
 .ug-logo { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 670; font-size: 19px; letter-spacing: -.045em; }
 .ug-logo > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ug-initial, .ug-logo img { width: 32px; height: 32px; flex: none; object-fit: contain; }

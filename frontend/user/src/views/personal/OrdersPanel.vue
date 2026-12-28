@@ -31,9 +31,13 @@
       </button>
     </div>
 
+    <button v-if="compactSummary" type="button" class="um-stats-toggle" :aria-expanded="showStats" :aria-controls="statsId" @click="showStats = !showStats">
+      {{ t('unigift.shopV3.stats') }}<ChevronDown :size="16" aria-hidden="true" />
+    </button>
+
     <!-- 普通订单 Tab -->
     <template v-if="activeTab === 'product'">
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div :id="statsId" v-show="!compactSummary || showStats" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard :label="t('orders.stats.totalMatched')" :value="orderPagination.total" :icon="ShoppingBag" tone="info" mono />
         <StatCard :label="t('orders.stats.currentPage')" :value="orders.length" :icon="Layers" tone="neutral" mono />
         <StatCard :label="t('orders.stats.pendingPayment')" :value="pendingPaymentCount" :icon="Clock" tone="warning" mono />
@@ -43,8 +47,9 @@
       <div class="rounded-2xl border bg-card p-4 shadow-sm">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
           <div class="w-full lg:max-w-sm">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.keyword') }}</Label>
+            <Label :for="orderNumberId" class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.keyword') }}</Label>
             <Input
+              :id="orderNumberId"
               v-model="orderFilters.orderNo"
               type="text"
               :placeholder="t('orders.filters.orderNoPlaceholder')"
@@ -55,9 +60,9 @@
           </div>
 
           <div class="w-full lg:w-56">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.status') }}</Label>
+            <Label :for="orderStatusId" class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.status') }}</Label>
             <Select v-model="orderStatusProxy">
-              <SelectTrigger class="h-11 w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger :id="orderStatusId" class="h-11 w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="item in orderStatusOptions" :key="item.value || 'all'" :value="item.value || 'all'">
                   {{ item.label }}
@@ -88,6 +93,10 @@
         <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border bg-muted"></div>
       </div>
 
+      <div v-else-if="compactSummary && orderFailed" class="um-order-error" role="alert">
+        <span>{{ t('unigift.memberV3.ordersError') }}</span>
+        <button type="button" class="ug-link" @click="loadOrders(failedPage)">{{ t('errorBoundary.retry') }}</button>
+      </div>
       <EmptyState
         v-else-if="orders.length === 0"
         icon="order"
@@ -104,6 +113,7 @@
         >
           <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
+              <div v-if="compactSummary && orderTitle(order)" class="um-list-title">{{ orderTitle(order) }}</div>
               <div class="text-xs tabular-nums text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</div>
               <div class="mt-2 text-lg font-bold text-foreground">{{ formatMoney(order.total_amount, order.currency) }}</div>
               <div v-if="hasDiscount(order)" class="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -133,6 +143,7 @@
       </div>
 
       <PaginationNav
+        v-if="!compactSummary || !orderFailed"
         :current-page="orderPagination.page"
         :total-pages="orderPagination.total_page"
         :loading="orderLoading"
@@ -143,7 +154,7 @@
 
     <!-- 充值订单 Tab -->
     <template v-if="activeTab === 'recharge'">
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <div :id="statsId" v-show="!compactSummary || showStats" class="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatCard :label="t('orders.stats.totalMatched')" :value="rechargePagination.total" :icon="Wallet" tone="info" mono />
         <StatCard :label="t('orders.stats.currentPage')" :value="rechargeOrders.length" :icon="Layers" tone="neutral" mono />
         <StatCard :label="t('orders.stats.pendingPayment')" :value="rechargePendingCount" :icon="Clock" tone="warning" mono />
@@ -152,8 +163,9 @@
       <div class="rounded-2xl border bg-card p-4 shadow-sm">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
           <div class="w-full lg:max-w-sm">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.rechargeFilters.keyword') }}</Label>
+            <Label :for="rechargeNumberId" class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.rechargeFilters.keyword') }}</Label>
             <Input
+              :id="rechargeNumberId"
               v-model="rechargeFilters.rechargeNo"
               type="text"
               :placeholder="t('orders.rechargeFilters.rechargeNoPlaceholder')"
@@ -164,9 +176,9 @@
           </div>
 
           <div class="w-full lg:w-56">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.status') }}</Label>
+            <Label :for="rechargeStatusId" class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.status') }}</Label>
             <Select v-model="rechargeStatusProxy">
-              <SelectTrigger class="h-11 w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger :id="rechargeStatusId" class="h-11 w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="item in rechargeStatusOptions" :key="item.value || 'all'" :value="item.value || 'all'">
                   {{ item.label }}
@@ -193,6 +205,10 @@
         <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border bg-muted"></div>
       </div>
 
+      <div v-else-if="compactSummary && rechargeFailed" class="um-order-error" role="alert">
+        <span>{{ t('unigift.memberV3.ordersError') }}</span>
+        <button type="button" class="ug-link" @click="loadRechargeOrders(failedRechargePage)">{{ t('errorBoundary.retry') }}</button>
+      </div>
       <EmptyState
         v-else-if="rechargeOrders.length === 0"
         icon="order"
@@ -230,6 +246,7 @@
       </div>
 
       <PaginationNav
+        v-if="!compactSummary || !rechargeFailed"
         :current-page="rechargePagination.page"
         :total-pages="rechargePagination.total_page"
         :loading="rechargeLoading"
@@ -241,9 +258,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ShoppingBag, Layers, Clock, CheckCircle2, Wallet } from 'lucide-vue-next'
+import { ShoppingBag, Layers, Clock, CheckCircle2, Wallet, ChevronDown } from 'lucide-vue-next'
+import { getLocalizedText } from '../../utils/resellerSiteConfig'
 import { userOrderAPI } from '../../api'
 import { walletAPI } from '../../api/wallet'
 import { orderStatusVariant, orderStatusLabel, type BadgeTone } from '../../utils/status'
@@ -259,8 +277,29 @@ import PaginationNav from '../../components/PaginationNav.vue'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
 import StatCard from '../../components/shared/StatCard.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { compactSummary = false } = defineProps<{ compactSummary?: boolean }>()
+const statsId = useId()
+const showStats = ref(false)
+const orderFailed = ref(false)
+const rechargeFailed = ref(false)
+const failedPage = ref(1)
+const failedRechargePage = ref(1)
+let orderRequest = 0
+let rechargeRequest = 0
 
+type ProductLine = { title?: Record<string, string>; quantity?: number }
+function orderTitle(order: { items?: ProductLine[]; children?: { items?: ProductLine[] }[] }) {
+  const lines = order.items?.length ? order.items : order.children?.flatMap(child => child.items || [])
+  const line = lines?.[0]
+  const title = getLocalizedText(line?.title, locale.value)
+  if (!title || !lines?.length) return ''
+  return title + (line?.quantity ? ' × ' + line.quantity : '') + (lines.length > 1 ? ' ' + t('unigift.lookupExtra.more', { count: lines.length }) : '')
+}
+const orderNumberId = useId()
+const orderStatusId = useId()
+const rechargeNumberId = useId()
+const rechargeStatusId = useId()
 
 // ========== Tab 状态 ==========
 const activeTab = ref<'product' | 'recharge'>('product')
@@ -317,6 +356,8 @@ const finishedCount = computed(
 )
 
 const loadOrders = async (page = 1) => {
+  const request = ++orderRequest
+  orderFailed.value = false
   orderLoading.value = true
   try {
     const response = await userOrderAPI.list({
@@ -325,24 +366,30 @@ const loadOrders = async (page = 1) => {
       status: orderFilters.status || undefined,
       order_no: orderFilters.orderNo || undefined,
     })
+    if (request !== orderRequest) return
     orders.value = response.data.data || []
     orderPagination.value = response.data.pagination || orderPagination.value
     orderLoaded.value = true
   } catch {
+    if (request !== orderRequest) return
+    orderFailed.value = true
+    failedPage.value = page
     orders.value = []
   } finally {
-    orderLoading.value = false
+    if (request === orderRequest) orderLoading.value = false
   }
   loadOrderStats()
 }
 
 // 按状态聚合的全量统计（不受分页与状态筛选影响，仅复用关键词筛选）
 const loadOrderStats = async () => {
+  const request = orderRequest
   try {
     const response = await userOrderAPI.stats({ order_no: orderFilters.orderNo || undefined })
+    if (request !== orderRequest) return
     orderStats.value = response.data.data?.by_status || {}
   } catch {
-    orderStats.value = {}
+    if (request === orderRequest) orderStats.value = {}
   }
 }
 
@@ -393,6 +440,8 @@ const rechargeStatusOptions = computed(() => [
 const rechargePendingCount = computed(() => rechargeStats.value['pending'] || 0)
 
 const loadRechargeOrders = async (page = 1) => {
+  const request = ++rechargeRequest
+  rechargeFailed.value = false
   rechargeLoading.value = true
   try {
     const response = await walletAPI.rechargeOrders({
@@ -401,24 +450,30 @@ const loadRechargeOrders = async (page = 1) => {
       status: rechargeFilters.status || undefined,
       recharge_no: rechargeFilters.rechargeNo || undefined,
     })
+    if (request !== rechargeRequest) return
     rechargeOrders.value = response.data.data || []
     rechargePagination.value = response.data.pagination || rechargePagination.value
     rechargeLoaded.value = true
   } catch {
+    if (request !== rechargeRequest) return
+    rechargeFailed.value = true
+    failedRechargePage.value = page
     rechargeOrders.value = []
   } finally {
-    rechargeLoading.value = false
+    if (request === rechargeRequest) rechargeLoading.value = false
   }
   loadRechargeStats()
 }
 
 // 按状态聚合的全量统计（不受分页与状态筛选影响，仅复用关键词筛选）
 const loadRechargeStats = async () => {
+  const request = rechargeRequest
   try {
     const response = await walletAPI.rechargeStats({ recharge_no: rechargeFilters.rechargeNo || undefined })
+    if (request !== rechargeRequest) return
     rechargeStats.value = response.data.data?.by_status || {}
   } catch {
-    rechargeStats.value = {}
+    if (request === rechargeRequest) rechargeStats.value = {}
   }
 }
 
@@ -495,6 +550,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  orderRequest++
+  rechargeRequest++
   debouncedLoadOrders.cancel()
   debouncedLoadRechargeOrders.cancel()
 })

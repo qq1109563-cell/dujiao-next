@@ -2,6 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { adjacentFace, matchingFaces, productKeyword, storefrontCategories, swipeDirection } from '../src/templates/unigift/storefront.ts'
 
+test('Chinese card shortcuts find the US family without reinterpreting other regions or products', () => {
+  for (const word of ['苹果卡', '苹果礼品卡', '美区卡', '美區蘋果禮品卡', 'Apple 礼品卡', '美区 Apple Gift Card']) {
+    assert.equal(productKeyword(word), 'Apple Gift Card', word)
+  }
+  for (const word of ['美区苹果卡 ２００美元', '苹果礼品卡 US$200', '200 美元 蘋果卡', '美区卡$200']) {
+    assert.equal(productKeyword(word), '200', word)
+  }
+  for (const word of ['日区苹果卡', '苹果卡 500元', '苹果手机', '礼品卡余额', '苹果卡退款', 'iTunes 50', 'US$200 gift card']) {
+    assert.equal(productKeyword(word), word)
+  }
+})
+
 const categories = [{ id: 4, slug: 'tools' }, { id: 2, slug: 'mail', parent_id: 4 }, { id: 1, slug: 'cards' }]
 const items = [{ slug: 'a', category: { id: 1 } }, { slug: 'b', category_id: 2 }]
 test('homepage categories preserve parents, order and categories on other pages', () => {

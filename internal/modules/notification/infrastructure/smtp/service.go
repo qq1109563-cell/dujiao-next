@@ -76,10 +76,7 @@ func (s *Service) SendVerifyCode(toEmail, code, purpose, locale string, brand ma
 // SendOrderStatusEmail 发送订单状态通知
 func (s *Service) SendOrderStatusEmail(toEmail string, input notificationcontract.OrderStatusEmailInput, locale string) error {
 	subject, body := buildOrderStatusContent(input, locale)
-	if input.AttachmentName != "" && input.AttachmentContent != "" {
-		return s.sendEmailWithAttachment(toEmail, subject, body, input.AttachmentName, input.AttachmentContent, input.MailBrand)
-	}
-	return s.sendTextEmail(toEmail, subject, body, input.MailBrand)
+	return s.sendOrderMessage(toEmail, subject, body, input, locale)
 }
 
 // SendOrderStatusEmailWithTemplate 使用可配置模板发送订单状态通知
@@ -88,10 +85,7 @@ func (s *Service) SendOrderStatusEmailWithTemplate(toEmail string, input notific
 		return s.SendOrderStatusEmail(toEmail, input, locale)
 	}
 	subject, body := buildOrderStatusContentFromTemplate(input, locale, *tmplSetting)
-	if input.AttachmentName != "" && input.AttachmentContent != "" {
-		return s.sendEmailWithAttachment(toEmail, subject, body, input.AttachmentName, input.AttachmentContent, input.MailBrand)
-	}
-	return s.sendTextEmail(toEmail, subject, body, input.MailBrand)
+	return s.sendOrderMessage(toEmail, subject, body, input, locale)
 }
 
 func buildOrderStatusContentFromTemplate(input notificationcontract.OrderStatusEmailInput, locale string, tmplSetting settingsmessaging.OrderEmailTemplateSetting) (string, string) {
@@ -194,19 +188,6 @@ func (s *Service) sendTextEmail(toEmail, subject, body string, brands ...mailbra
 		return err
 	}
 	msg := buildEmailMessage(from, toEmail, subject, body, brand.ReplyTo)
-	return s.sendSMTPMessage(addr, toEmail, []byte(msg))
-}
-
-func (s *Service) sendEmailWithAttachment(toEmail, subject, body, attachName, attachContent string, brands ...mailbrand.Brand) error {
-	if telegramidentity.IsPlaceholderEmail(toEmail) {
-		return nil
-	}
-	brand := firstMailBrand(brands)
-	from, addr, err := s.prepareSMTPEnvelope(toEmail, brand.FromName)
-	if err != nil {
-		return err
-	}
-	msg := buildEmailMessageWithAttachment(from, toEmail, subject, body, attachName, attachContent, brand.ReplyTo)
 	return s.sendSMTPMessage(addr, toEmail, []byte(msg))
 }
 

@@ -43,6 +43,39 @@ func TestUnigiftMetadataUsesPublicFieldsInVisitorLanguage(t *testing.T) {
 	}
 }
 
+func TestMXSPreviewUsesPublishedCardAndPreservesMerchantOverrides(t *testing.T) {
+	brand := map[string]any{"site_name": "MXS Store", "site_logo": "/uploads/store/unigift-192.png"}
+	config := map[string]any{"storefront_template": "unigift", "brand": brand}
+	if got := readPageMetadata(config, "", constants.LocaleZhCN, nil); got.Image != "/mxs/store.png" {
+		t.Fatal(got.Image)
+	}
+	config["seo"] = map[string]any{"default_og_image": "/custom-home.png"}
+	if got := readPageMetadata(config, "", constants.LocaleZhCN, nil); got.Image != "/custom-home.png" {
+		t.Fatal(got.Image)
+	}
+	card := &productdomain.Product{IsActive: true}
+	card.Images = append(card.Images, "/uploads/store/apple-gift-card.png")
+	lookup := func(string) (*productdomain.Product, error) { return card, nil }
+	for _, value := range []string{"50", "100", "200", "500", "1000"} {
+		if got := readPageMetadata(config, "apple-gift-card-us-"+value, constants.LocaleEnUS, lookup); got.Image != "/mxs/us-"+value+".png" {
+			t.Fatal(got.Image)
+		}
+	}
+	for _, slug := range []string{"apple-gift-card-us-10", "apple-gift-card-gb-50", "other"} {
+		if got := readPageMetadata(config, slug, constants.LocaleEnUS, lookup); got.Image != card.Images[0] {
+			t.Fatal(got.Image)
+		}
+	}
+	card.Images[0] = "/custom-product.png"
+	if got := readPageMetadata(config, "apple-gift-card-us-50", constants.LocaleEnUS, lookup); got.Image != card.Images[0] {
+		t.Fatal(got.Image)
+	}
+	card.IsActive = false
+	if got := readPageMetadata(config, "apple-gift-card-us-50", constants.LocaleEnUS, lookup); got != nil {
+		t.Fatalf("unexpected unpublished card preview: %#v", got)
+	}
+}
+
 func TestUnigiftMetadataStopsOnUnpublishedProductOrOtherTemplate(t *testing.T) {
 	cfg := map[string]any{}
 	for _, theme := range []string{"classic", "vault", "atelier", "missing"} {

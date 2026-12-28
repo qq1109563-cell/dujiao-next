@@ -29,12 +29,24 @@
     <template v-else>
       <div class="ug-detail__layout" :class="{ 'ug-detail__layout--text': !face && !images.length }">
         <div v-if="face || images.length" class="ug-detail__media">
-          <GiftArt v-if="face !== null && (!currentImage || currentImage === images[0])" :key="product.slug" :product="product" :face="face" />
+          <button v-if="face !== null && (!currentImage || currentImage === images[0])" type="button" class="ug-detail__zoom"
+            aria-haspopup="dialog" :aria-label="t('unigift.shopV3.enlarge', { amount: face })" @click="openPreview">
+            <GiftArt :key="product.slug" :product="product" :face="face" />
+            <span><Maximize2 :size="17" aria-hidden="true" /></span>
+          </button>
           <figure v-else class="ug-detail__image">
             <img v-if="currentImage && !failedImages.has(currentImage)" :src="currentImage" :alt="title"
               fetchpriority="high" @error="failedImages.add(currentImage)" />
             <ImageOff v-else :size="48" :stroke-width="1.4" aria-hidden="true" />
           </figure>
+          <dialog v-if="face" ref="preview" class="ug-art-preview" :aria-label="title" @click.self="preview?.close()" @close="returnFocus">
+            <section v-if="previewOpen">
+              <header><strong>{{ title }}</strong>
+                <button type="button" class="ug-icon" autofocus :aria-label="t('unigift.dismiss')" @click="preview?.close()"><X :size="20" /></button>
+              </header>
+              <GiftArt :product="product" :face="face" expanded />
+            </section>
+          </dialog>
           <div v-if="images.length > 1" class="ug-detail__gallery" role="group" :aria-label="t('unigift.detail.gallery')">
             <button v-for="(image, idx) in images" :key="image" type="button" :aria-pressed="currentImage === image"
               :aria-label="t('unigift.detail.image', { number: idx + 1 })" @click="currentImage = image">
@@ -181,7 +193,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Check, ChevronDown, ChevronLeft, CircleCheck, CircleHelp, Copy, Globe2, ImageOff, Link2, Minus, PackageCheck, Plus, ShoppingBag, UserRound, X,
+  Check, ChevronDown, ChevronLeft, CircleCheck, CircleHelp, Copy, Globe2, ImageOff, Link2, Maximize2, Minus, PackageCheck, Plus, ShoppingBag, UserRound, X,
 } from 'lucide-vue-next'
 import { useAppStore } from '../../stores/app'
 import { useProductDetail } from '../../composables/useProductDetail'
@@ -192,6 +204,7 @@ import { amountToCents, centsToAmount } from '../../utils/money'
 import { formatSkuSpecValues } from '../../utils/sku'
 import { appleFace, formatSale, hidePrice, loadAppleFamily, offerState, safeLink, supportLink, type Product } from './catalog'
 import FacePicker from './components/FacePicker.vue'
+import { shareArt } from './cardActions'
 import GiftArt from './components/GiftArt.vue'
 import StockWatch from './components/StockWatch.vue'
 import { useWatchedCatalog } from './useStockWatch'
@@ -214,12 +227,32 @@ const {
   quantityEffectiveLimit, quantityEffectiveMin, handleQuantityInput,
   requiresLogin, canPurchase, cannotPurchaseReason, priceHidden, images, backToListTo,
   addToCart, buyNow, goLogin, loadProduct, canShareAffiliateLink, copyAffiliateLink, affiliateRateHint,
-} = useProductDetail({ hidePrice })
+} = useProductDetail({ hidePrice, shareImage: shareArt })
 
 const title = computed(() => getLocalizedText(product.value?.title))
 const description = computed(() => getLocalizedText(product.value?.description))
 const body = computed(() => processHtmlForDisplay(getLocalizedText(product.value?.content)))
 const face = computed(() => product.value ? appleFace(product.value) : null)
+const preview = ref<HTMLDialogElement>()
+const previewOpen = ref(false)
+let previewButton: HTMLElement | null = null
+async function openPreview(event: MouseEvent) {
+  previewButton = event.currentTarget as HTMLElement
+  previewOpen.value = true
+  await nextTick()
+  if (previewOpen.value) preview.value?.showModal()
+}
+function returnFocus() {
+  if (preview.value?.open) return
+  previewOpen.value = false
+  if (previewButton?.isConnected) previewButton.focus({ preventScroll: true })
+  previewButton = null
+}
+watch([face, loading], () => {
+  preview.value?.close()
+  previewOpen.value = false
+  previewButton = null
+})
 const support = computed(() => supportLink(appStore.config))
 const failedImages = ref(new Set<string>())
 const family = shallowRef<Product[]>([])

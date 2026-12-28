@@ -258,6 +258,21 @@ func TestRegisterUser_ServesAsset(t *testing.T) {
 	}
 }
 
+func TestRegisterUser_ManifestContentType(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	files := newUserFS()
+	files["mxs/store.webmanifest"] = &fstest.MapFile{Data: []byte(`{"name":"MXS Store"}`)}
+	if err := RegisterUser(r, files); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/mxs/store.webmanifest", nil))
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/manifest+json" || w.Header().Get("Cache-Control") != indexCacheControl {
+		t.Fatalf("manifest status = %d, headers = %v", w.Code, w.Header())
+	}
+}
+
 func TestRegisterUser_HistoryFallback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

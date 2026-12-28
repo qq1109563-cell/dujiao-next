@@ -26,7 +26,11 @@ import { useAffiliateProductLink } from './useAffiliateProductLink'
  * 视图专属的移动端购买条（IntersectionObserver + DOM ref）仍留在各视图中，
  * 通过 options.onLoaded 在商品加载完成后回调以初始化。
  */
-export function useProductDetail(options: { onLoaded?: () => void; hidePrice?: DetailPricePolicy } = {}) {
+export function useProductDetail(options: {
+  onLoaded?: () => void
+  hidePrice?: DetailPricePolicy
+  shareImage?: (brand: string | undefined, slug: string, image: string) => string
+} = {}) {
   const route = useRoute()
   const router = useRouter()
   const { t } = useI18n()
@@ -638,9 +642,16 @@ export function useProductDetail(options: { onLoaded?: () => void; hidePrice?: D
     const raw = product.value?.seo_meta?.description
     return getLocalizedText(raw) || (typeof raw === 'string' ? raw : '') || getLocalizedText(product.value?.description)
   })
-  const shareImages = computed(() => images.value.map((path: string) => {
-    try { return new URL(path, canonicalUrl.value).href } catch { return path }
-  }))
+  const shareImages = computed(() => {
+    const paths: string[] = [...images.value]
+    if (product.value && options.shareImage) {
+      const image = options.shareImage(appStore.config?.brand?.site_name, product.value.slug, paths[0] || '')
+      if (image) paths[0] = image
+    }
+    return paths.map(path => {
+      try { return new URL(path, canonicalUrl.value).href } catch { return path }
+    })
+  })
   useHead({
     title: () => {
       if (!product.value) return ''
@@ -668,7 +679,7 @@ export function useProductDetail(options: { onLoaded?: () => void; hidePrice?: D
       if (seoDescription.value) {
         tags.push({ property: 'og:description', content: seoDescription.value })
       }
-      if (images.value && images.value.length > 0) {
+      if (shareImages.value.length > 0) {
         tags.push({ property: 'og:image', content: shareImages.value[0] })
       }
       if (canonicalUrl.value) {
@@ -682,7 +693,7 @@ export function useProductDetail(options: { onLoaded?: () => void; hidePrice?: D
       if (seoDescription.value) {
         tags.push({ name: 'twitter:description', content: seoDescription.value })
       }
-      if (images.value && images.value.length > 0) {
+      if (shareImages.value.length > 0) {
         tags.push({ name: 'twitter:image', content: shareImages.value[0] })
       }
 

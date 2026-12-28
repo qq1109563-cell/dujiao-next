@@ -102,7 +102,7 @@ const totals = computed(() => {
         <h2>{{ t('orderDetail.fulfillmentTitle') }}</h2>
         <p v-if="data.fulfillment.status !== order.status" class="uo-note">{{ fulfillmentStatusLabelText(data.fulfillment.status) }}</p>
       </div>
-      <OrderDelivery :fulfillment="data.fulfillment" :lines="fulfillmentDeliveryLines(data.fulfillment)"
+      <OrderDelivery :fulfillment="data.fulfillment" :items="data.items" :lines="fulfillmentDeliveryLines(data.fulfillment)"
         :truncated="isFulfillmentTruncated(data.fulfillment)" :downloading="downloading"
         @download="$emit('download', data.order_no || order.order_no)" />
       <template v-if="data.fulfillment.status === 'delivered'">

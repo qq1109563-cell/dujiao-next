@@ -37,7 +37,11 @@ const {
 void guestImageCaptchaRef
 void guestTurnstileRef
 
-const back = computed(() => isBuyNowMode.value ? '/products' : '/cart')
+const back = computed(() => {
+  if (!isBuyNowMode.value) return '/cart'
+  const item = cartItems.value[0]
+  return item && appleFace(item) ? '/products/' + item.slug : '/products'
+})
 const outOfStock = computed(() => cartItems.value.some(itemStockExceeded))
 const stockChanged = computed(() => isStockResponse(checkoutAlert.value?.message || ''))
 const channelsEmpty = computed(() => !walletOnlyPayment.value && requiresOnlineChannel.value && !paymentChannels.value.length)
@@ -57,7 +61,7 @@ function chooseChannel(id: number) {
 <template>
   <OrderPage :title="t('unigift.orders.checkOrder')" :back="back" :back-text="!isBuyNowMode ? t('cart.title') : undefined"
     :step="cartItems.length && !isBuyNowMode ? 'checkout' : undefined">
-    <OrderEmpty v-if="!cartItems.length" />
+    <OrderEmpty v-if="!cartItems.length" :expired="isBuyNowMode" />
     <div v-else class="uo-columns">
       <div class="uo-stack">
         <section class="uo-panel uo-lines">
@@ -73,7 +77,8 @@ function chooseChannel(id: number) {
                 <RouterLink class="uo-product-name" :to="{ name: 'product-detail', params: { slug: item.slug } }">
                   {{ getLocalizedText(item.title) }}
                 </RouterLink>
-                <p class="uo-note">{{ t('checkout.quantityLabel') }} × {{ item.quantity }}</p>
+                <p v-if="appleFace(item)" class="uo-note">{{ t('unigift.shopV3.usd') }} US${{ appleFace(item) }} × {{ item.quantity }}</p>
+                <p v-else class="uo-note">{{ t('checkout.quantityLabel') }} × {{ item.quantity }}</p>
                 <p v-if="itemSkuDisplay(item) !== t('productDetail.skuFallback')" class="uo-note">{{ itemSkuDisplay(item) }}</p>
                 <p v-if="!hasMissingPrice && itemStockHint(item)" :class="itemStockExceeded(item) ? 'uo-error' : 'uo-note'">{{ itemStockHint(item) }}</p>
               </div>
@@ -83,7 +88,10 @@ function chooseChannel(id: number) {
               </div>
             </div>
           </article>
-          <p v-if="showFields && cartItems.some(appleFace)" class="uo-note">{{ t('unigift.orders.region') }}</p>
+          <p v-if="showFields && cartItems.some(appleFace)" class="uo-note">
+            {{ t('unigift.orders.region') }}
+            <RouterLink class="uo-link" to="/about#region" target="_blank" rel="noopener noreferrer">{{ t('unigift.hint') }}</RouterLink>
+          </p>
         </section>
         <template v-if="showFields">
           <section v-if="guest" class="uo-panel uo-stack">

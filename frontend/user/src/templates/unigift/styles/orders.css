@@ -146,6 +146,27 @@
 .uo-instructions .prose { overflow-x: auto; max-width: 100%; }
 .uo-instructions .prose img { max-height: 330px; width: auto; }
 .uo-actions > svg { flex-shrink: 0; }
+.uo-receipt-summary { gap: 14px; }
+.uo-receipt-info { border-top: 1px solid var(--ug-line); padding-top: 6px; row-gap: 0; }
+.uo-receipt-info time { font-size: 13px; }
+.uo-pay-finish { width: min(100%, 560px); margin-inline: auto; }
+.uo-pay-finish > .uo-paid-mark { color: var(--ui-success); }
+.uo-pay-summary > .uo-copy { margin-block: -8px; }
+.uo-pay-summary > .uo-progress { border-bottom: 1px solid var(--ug-line); padding-bottom: 16px; }
+.uo-batch-count { font-weight: 550; color: var(--ug-text); }
+.uo-batch { padding-inline: 14px; background: var(--ug-bg); border-radius: 15px; }
+.uo-batch li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding-block: 5px; }
+.uo-batch li + li { border-top: 1px solid var(--ug-line); }
+.uo-batch .uo-link { justify-self: end; min-height: 44px; }
+.uo-batch-label { display: inline-flex; align-items: center; gap: 7px; font-weight: 550; }
+.uo-batch-label > svg { color: var(--ug-muted); }
+.uo-batch-done .uo-link { color: var(--ui-success); }
+.uo-batch .uo-error { grid-column: 1 / -1; margin-bottom: 8px; }
+.uo-batch code { grid-column: 1 / -1; margin-bottom: 10px; white-space: pre-wrap; user-select: all; color: var(--ug-text); font-size: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .uo-paid-mark { animation: uo-confirm .32s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes uo-confirm { from { opacity: .45; transform: scale(.8); } 65% { transform: scale(1.055); } }
+}
 
 @media (min-width: 921px) and (min-height: 720px) {
   .uo-summary { position: sticky; top: 94px; }

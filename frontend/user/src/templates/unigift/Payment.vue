@@ -2,12 +2,14 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { Clock3, RefreshCw } from 'lucide-vue-next'
+import { CircleCheck, Clock3, RefreshCw } from 'lucide-vue-next'
 import { usePayment } from '../../composables/usePayment'
 import { useAppStore } from '../../stores/app'
 import PaymentChannelSelector from '../../components/payment/PaymentChannelSelector.vue'
 import OrderGuestFields from './components/OrderGuestFields.vue'
 import OrderPage from './components/OrderPage.vue'
+import OrderCopy from './components/OrderCopy.vue'
+import OrderProgress from './components/OrderProgress.vue'
 import OrderPaymentCode from './components/OrderPaymentCode.vue'
 import OrderWallet from './components/OrderWallet.vue'
 import { orderDestination, paymentState } from './orders'
@@ -76,14 +78,18 @@ async function once(action: () => Promise<unknown>) {
       <h2>{{ t('payment.orderNotFound') }}</h2>
       <button type="button" class="ug-button" :disabled="busy" @click="once(handleRefresh)">{{ t('errorBoundary.retry') }}</button>
     </section>
-    <section v-else-if="state !== 'pay'" class="uo-panel uo-blank" aria-live="polite">
+    <section v-else-if="state !== 'pay'" class="uo-panel uo-blank uo-pay-finish" aria-live="polite">
+      <CircleCheck v-if="['paid', 'fulfilling', 'partially_delivered', 'completed', 'delivered'].includes(order.status)"
+        class="uo-paid-mark" aria-hidden="true" :size="46" :stroke-width="1.65" />
       <h2 v-if="state === 'canceled'">{{ t('payment.orderCanceled') }}</h2>
       <h2 v-else-if="state === 'expired'">{{ t('payment.orderExpired') }}</h2>
       <h2 v-else-if="state === 'refresh'">{{ t('payment.countdownExpired') }}</h2>
       <h2 v-else>{{ statusLabel(order.status) }}</h2>
-      <p class="uo-note">{{ t('payment.orderNo') }} {{ order.order_no }}</p>
+      <OrderProgress v-if="state === 'receipt'" :order="order" />
+      <OrderCopy :text="order.order_no" />
       <p>{{ t('unigift.orders.total') }} {{ formatMoney(order.total_amount, order.currency) }}</p>
-      <p v-if="paymentAlert?.level === 'success'" class="uo-success">{{ paymentAlert.message }}</p>
+      <p v-if="paymentAlert?.level === 'success' && ['paid','fulfilling','partially_delivered','completed','delivered'].includes(order.status)" class="uo-success">{{ paymentAlert.message }}</p>
+      <p v-if="state !== 'receipt'" class="uo-note">{{ t('unigift.ordersV3.safePayment') }}</p>
       <button v-if="state === 'refresh'" type="button" class="ug-button" :disabled="busy" @click="once(handleRefresh)">{{ t('payment.refreshStatus') }}</button>
       <button v-if="state === 'refresh' && showResultView" type="button" class="uo-link" :disabled="busy" @click="changeMethod">{{ t('payment.changeMethod') }}</button>
       <RouterLink class="ug-button ug-button--quiet" :to="orderDestination(order.order_no, isGuest)">{{ t('guestOrders.viewDetails') }}</RouterLink>
@@ -160,7 +166,8 @@ async function once(action: () => Promise<unknown>) {
             <Clock3 :size="16" aria-hidden="true" />{{ countdownText }}
           </span>
         </div>
-        <p class="uo-note">{{ t('payment.orderNo') }} {{ order.order_no }}</p>
+        <OrderCopy :text="order.order_no" />
+        <OrderProgress :order="order" />
         <p class="uo-line">{{ t('unigift.orders.total') }}<strong>{{ formatMoney(order.total_amount, order.currency) }}</strong></p>
         <p v-if="hasDiscountAmount(order.discount_amount)" class="uo-line">{{ t('checkout.previewCoupon') }}<strong>{{ formatDiscountMoney(order.discount_amount, order.currency) }}</strong></p>
         <p v-if="hasDiscountAmount(order.promotion_discount_amount)" class="uo-line">{{ t('checkout.previewPromotion') }}<strong>{{ formatDiscountMoney(order.promotion_discount_amount, order.currency) }}</strong></p>

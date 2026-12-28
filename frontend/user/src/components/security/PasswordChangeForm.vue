@@ -9,8 +9,9 @@
 
     <form class="mt-6 space-y-6" @submit.prevent="$emit('submit')">
       <div v-if="requiresOldPassword">
-        <Label class="mb-2 block">{{ t('personalCenter.security.currentPasswordLabel') }}</Label>
+        <Label :for="currentPasswordId" class="mb-2 block">{{ t('personalCenter.security.currentPasswordLabel') }}</Label>
         <Input
+          :id="currentPasswordId"
           :model-value="oldPassword"
           @update:model-value="(v) => $emit('update:oldPassword', String(v))"
           type="password"
@@ -21,8 +22,9 @@
 
       <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div>
-          <Label class="mb-2 block">{{ t('personalCenter.security.newPasswordLabel') }}</Label>
+          <Label :for="newPasswordId" class="mb-2 block">{{ t('personalCenter.security.newPasswordLabel') }}</Label>
           <Input
+            :id="newPasswordId"
             :model-value="newPassword"
             @update:model-value="(v) => $emit('update:newPassword', String(v))"
             type="password"
@@ -32,8 +34,9 @@
         </div>
 
         <div>
-          <Label class="mb-2 block">{{ t('personalCenter.security.confirmPasswordLabel') }}</Label>
+          <Label :for="confirmPasswordId" class="mb-2 block">{{ t('personalCenter.security.confirmPasswordLabel') }}</Label>
           <Input
+            :id="confirmPasswordId"
             :model-value="confirmPassword"
             @update:model-value="(v) => $emit('update:confirmPassword', String(v))"
             type="password"
@@ -57,12 +60,16 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 const { t } = useI18n()
+const currentPasswordId = useId()
+const newPasswordId = useId()
+const confirmPasswordId = useId()
 
 defineProps<{
   requiresOldPassword: boolean

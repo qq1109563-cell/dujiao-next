@@ -50,6 +50,11 @@ func readPageMetadata(config map[string]any, slug, locale string, lookup func(st
 		Image:       localizedMetadata(locale, brand["site_logo"], brand["site_icon"]),
 	}
 	if slug == "" {
+		if image := localizedMetadata(locale, seo["default_og_image"]); image != "" {
+			meta.Image = image
+		} else if site == "MXS Store" && (meta.Image == "" || meta.Image == "/uploads/store/unigift-192.png") {
+			meta.Image = "/mxs/store.png"
+		}
 		return &meta
 	}
 	product, err := lookup(slug)
@@ -60,6 +65,15 @@ func readPageMetadata(config map[string]any, slug, locale string, lookup func(st
 	meta.Description = localizedMetadata(locale, product.SeoMetaJSON["description"], product.DescriptionJSON)
 	if len(product.Images) > 0 && strings.TrimSpace(product.Images[0]) != "" {
 		meta.Image = product.Images[0]
+	}
+	// Published MXS denominations share one legacy thumbnail. Keep any merchant override.
+	if site == "MXS Store" && (len(product.Images) == 0 || product.Images[0] == "" || product.Images[0] == "/uploads/store/apple-gift-card.png") {
+		if amount, ok := strings.CutPrefix(slug, "apple-gift-card-us-"); ok {
+			switch amount {
+			case "50", "100", "200", "500", "1000":
+				meta.Image = "/mxs/us-" + amount + ".png"
+			}
+		}
 	}
 	return &meta
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
@@ -35,6 +35,13 @@ const profilePath = computed(() => auth.isAuthenticated ? '/me' : '/auth/login')
 const hideDock = computed(() => !route.name || route.path.startsWith('/auth/') || ['product-detail','cart','checkout','payment'].includes(String(route.name)))
 const logoError = ref(false)
 const panel = ref<HTMLDialogElement>()
+const scrolled = ref(false)
+function updateScroll() { scrolled.value = window.scrollY > 10 }
+onMounted(() => {
+  updateScroll()
+  window.addEventListener('scroll', updateScroll, { passive: true })
+})
+onBeforeUnmount(() => window.removeEventListener('scroll', updateScroll))
 const search = ref<InstanceType<typeof ProductSearch>>()
 const searchOpen = ref(false)
 const mode = ref<'language' | 'menu' | 'search' | 'account' | 'watches'>('menu')
@@ -81,7 +88,8 @@ onBeforeUnmount(closeMenu)
 // Only replace the old bundled artwork. A new logo uploaded by the merchant wins.
 const useMark = computed(() => brandSiteName.value === 'MXS Store' && /[/]store[/]unigift-192[.]png$/.test(brandLogo.value))
 const shopLogo = computed(() => useMark.value ? mxsMark : brandLogo.value)
-const appIcon = computed(() => shopLogo.value || getImageUrl(app.config?.brand?.site_icon) || '/dj.svg')
+const useBrandIcon = computed(() => useMark.value && app.config?.brand?.site_icon?.endsWith('/store/unigift-64.png'))
+const appIcon = computed(() => useBrandIcon.value ? '/mxs/touch.png' : shopLogo.value || getImageUrl(app.config?.brand?.site_icon) || '/dj.svg')
 watch(shopLogo, () => { logoError.value = false })
 useHead({
   meta: () => [
@@ -94,8 +102,8 @@ useHead({
   ],
   link: () => [
     { rel: 'apple-touch-icon', href: appIcon.value },
-    ...(useMark.value && app.config?.brand?.site_icon?.endsWith('/store/unigift-64.png')
-      ? [{ key: 'favicon', rel: 'icon', href: mxsMark }] : []),
+    ...(useBrandIcon.value && window.location.protocol !== 'file:'
+      ? [{ key: 'favicon', rel: 'icon', href: mxsMark }, { rel: 'manifest', href: '/mxs/store.webmanifest' }] : []),
   ],
 })
 </script>
@@ -103,7 +111,7 @@ useHead({
 <template>
   <div class="unigift" :class="['ug-route-' + String(route.name), { 'ug-has-dock': !hideDock }]">
     <a class="ug-skip" href="#ug-main">{{ t('unigift.jump') }}</a>
-    <header class="ug-header">
+    <header class="ug-header" :class="{ 'ug-header--scrolled': scrolled }">
       <div class="ug-wrap ug-header__in">
         <RouterLink to="/" class="ug-logo">
           <img v-if="shopLogo && !logoError" :src="shopLogo" alt="" width="32" height="32" @error="logoError = true" />

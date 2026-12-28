@@ -46,7 +46,7 @@ const blocked = computed(() => hasMissingPrice.value || cartItems.value.some(inv
               {{ item.purchaseType === 'guest' ? t('productPurchase.guest') : t('productPurchase.member') }}
               <span aria-hidden="true"> · </span>
               {{ item.fulfillmentType === 'auto' ? t('products.fulfillmentType.auto') : t('products.fulfillmentType.manual') }}
-              <template v-if="!unpriced(item) && item.quantity > 1"> · {{ formatSale(item.priceAmount, totalCurrency) }}</template>
+              <template v-if="!unpriced(item) && item.quantity > 1"> · {{ formatSale(item.priceAmount, totalCurrency) }} × {{ item.quantity }}</template>
             </p>
             <p v-if="!unpriced(item) && itemStockHint(item)" :class="invalidQuantity(item) ? 'uo-error' : 'uo-note'">{{ itemStockHint(item) }}</p>
             <div class="uo-line uo-quantity-line">

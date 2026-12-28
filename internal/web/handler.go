@@ -104,6 +104,10 @@ func serveIndex(c *gin.Context, body []byte) {
 // serveAsset 返回真实静态文件。assets/ 下是内容寻址的构建产物，可长期强缓存；
 // 其余（favicon.ico、robots.txt 等固定文件名）必须回源校验，否则替换后不会生效。
 func serveAsset(c *gin.Context, fileServer http.Handler, fp string) {
+	// 精简部署环境可能没有 .webmanifest 的系统 MIME 映射。
+	if strings.HasSuffix(fp, ".webmanifest") {
+		c.Header("Content-Type", "application/manifest+json")
+	}
 	if strings.HasPrefix(fp, "assets/") {
 		c.Header("Cache-Control", hashedAssetCacheControl)
 	} else {

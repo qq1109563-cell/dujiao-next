@@ -13,13 +13,14 @@
     <form class="space-y-6" @submit.prevent="handleSaveProfile">
       <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div class="md:col-span-2">
-          <Label class="mb-2 block">{{ t('personalCenter.profile.emailLabel') }}</Label>
-          <Input :model-value="userProfileStore.profile?.email || ''" disabled class="h-11" />
+          <Label :for="emailId" class="mb-2 block">{{ t('personalCenter.profile.emailLabel') }}</Label>
+          <Input :id="emailId" :model-value="userProfileStore.profile?.email || ''" disabled class="h-11" />
         </div>
 
         <div>
-          <Label class="mb-2 block">{{ t('personalCenter.profile.nicknameLabel') }}</Label>
+          <Label :for="nicknameId" class="mb-2 block">{{ t('personalCenter.profile.nicknameLabel') }}</Label>
           <Input
+            :id="nicknameId"
             v-model="profileForm.nickname"
             :placeholder="t('personalCenter.profile.nicknamePlaceholder')"
             maxlength="32"
@@ -28,9 +29,9 @@
         </div>
 
         <div>
-          <Label class="mb-2 block">{{ t('personalCenter.profile.localeLabel') }}</Label>
+          <Label :for="localeId" class="mb-2 block">{{ t('personalCenter.profile.localeLabel') }}</Label>
           <Select v-model="profileForm.locale">
-            <SelectTrigger class="h-11 w-full">
+            <SelectTrigger :id="localeId" class="h-11 w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -53,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { reactive, ref, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UserCircle } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
@@ -67,6 +68,10 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const { t } = useI18n()
+const emailId = useId()
+const nicknameId = useId()
+const localeId = useId()
+
 const userProfileStore = useUserProfileStore()
 
 const profileForm = reactive({

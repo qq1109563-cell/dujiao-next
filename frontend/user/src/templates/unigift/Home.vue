@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, CircleHelp, Globe2, Mail, PackageOpen, WifiOff, LayoutGrid, ReceiptText } from 'lucide-vue-next'
 import { categoryAPI, productAPI } from '../../api/product'
 import type { PublicCategory } from '../../utils/category'
 import { storefrontCategories } from './storefront'
+import { quickSelection, shareArt } from './cardActions'
+import { useUserAuthStore } from '../../stores/userAuth'
+import { isTelegramMiniAppEnvironment, isTelegramUrlEnvironment } from '../../utils/telegramMiniApp'
 import { useFooterConfig } from '../../composables/useFooterConfig'
 import { usePageSeo } from '../../composables/usePageSeo'
 import { getFirstImageUrl } from '../../utils/image'
@@ -24,7 +27,9 @@ import './styles/home.css'
 
 const route = useRoute()
 const { t } = useI18n()
-const { config } = useFooterConfig()
+const { config, brandSiteName } = useFooterConfig()
+const router = useRouter()
+const auth = useUserAuthStore()
 const { isSoldOut, price, status, pending, siteCurrency, getLocalizedText } = useOffer()
 const shop = computed(() => route.name === 'home' && !route.query.q && !route.query.page)
 const products = ref<Product[]>([])
@@ -51,6 +56,22 @@ const total = ref(0)
 const family = computed(() => sortFamily(products.value))
 const others = computed(() => products.value.filter(p => !appleFace(p)))
 const current = computed(() => chooseFace(family.value, chosen.value, siteCurrency.value))
+const quick = computed(() => current.value && quickSelection(current.value, {
+  authenticated: auth.isAuthenticated,
+  walletOnly: config.value?.wallet_only_payment === true,
+  miniApp: isTelegramMiniAppEnvironment() || isTelegramUrlEnvironment(),
+  currency: siteCurrency.value,
+}))
+const opening = ref(false)
+async function openCheckout() {
+  if (!current.value || !quick.value || opening.value) return
+  opening.value = true
+  try {
+    await router.push({ name: 'product-detail', params: { slug: current.value.slug }, query: quick.value })
+  } finally {
+    opening.value = false
+  }
+}
 const contact = computed(() => supportLink(config.value))
 const guide = [
   { icon: Globe2, hash: '#region', title: 'regionTitle', hint: 'regionShort' },
@@ -95,15 +116,25 @@ onBeforeUnmount(() => { request++ })
 usePageSeo({
   title: () => shop.value && current.value && !others.value.length ? t('unigift.apple') + ' · ' + t('unigift.us') : '',
   canonicalPath: () => route.path,
-  image: () => getFirstImageUrl(current.value?.images),
+  image: () => config.value?.seo?.default_og_image || shareArt(brandSiteName.value, '', config.value?.brand?.site_logo || '') || getFirstImageUrl(current.value?.images),
 })
 </script>
 
 <template>
   <Products v-if="!shop" />
   <div v-else class="ug-landing">
-    <div v-if="loading" class="ug-wrap ug-loading" role="status"><span class="sr-only">{{ t('common.loading') }}</span>
-      <div aria-hidden="true"><i class="theme-skeleton" /><i class="theme-skeleton" /><i class="theme-skeleton" /></div><div class="theme-skeleton" aria-hidden="true" />
+    <div v-if="loading" class="ug-skeleton-hero" role="status">
+      <span class="sr-only">{{ t('common.loading') }}</span>
+      <div class="ug-wrap ug-hero__inside ug-loading" aria-hidden="true">
+        <div class="ug-headline"><i class="theme-skeleton" /><i class="theme-skeleton" /><i class="theme-skeleton" /></div>
+        <div class="ug-deck"><i class="theme-skeleton" /></div>
+        <div class="ug-selector">
+          <i class="theme-skeleton" />
+          <div class="ug-loading-faces"><i v-for="n in 5" :key="n" class="theme-skeleton" /></div>
+          <i class="theme-skeleton" />
+          <i class="theme-skeleton" />
+        </div>
+      </div>
     </div>
     <div v-else-if="failed || !products.length" class="ug-wrap ug-notice" role="status">
       <component :is="failed ? WifiOff : PackageOpen" :size="42" :stroke-width="1.4" aria-hidden="true" />
@@ -138,10 +169,15 @@ usePageSeo({
               <StockWatch v-if="pending(current) || isSoldOut(current)" :slug="current.slug" />
             </div>
             <div class="ug-next">
-              <RouterLink class="ug-button" :to="{ name: 'product-detail', params: { slug: current.slug } }">
-                {{ t(pending(current) || isSoldOut(current) ? 'unigift.details' : 'unigift.choose') }}
+              <button v-if="quick" type="button" class="ug-button ug-instant" :disabled="opening" :aria-busy="opening"
+                :aria-label="t('unigift.shopV3.quickLabel', { amount: appleFace(current) })" @click="openCheckout">
+                {{ t(opening ? 'common.loading' : 'unigift.shopV3.buyOne') }}
+              </button>
+              <RouterLink :class="quick ? 'ug-subaction' : 'ug-button'" :to="{ name: 'product-detail', params: { slug: current.slug } }">
+                {{ t(quick || pending(current) || isSoldOut(current) ? 'unigift.details' : 'unigift.choose') }}
+                <ChevronRight v-if="quick" :size="16" aria-hidden="true" />
               </RouterLink>
-              <a v-if="contact" class="ug-subaction" :href="contact" target="_blank" rel="noopener noreferrer">{{ t('unigift.contact') }}<ChevronRight :size="16" /></a>
+              <a v-if="contact && !quick" class="ug-subaction" :href="contact" target="_blank" rel="noopener noreferrer">{{ t('unigift.contact') }}<ChevronRight :size="16" /></a>
             </div>
           </div>
         </div>

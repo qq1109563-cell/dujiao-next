@@ -4,13 +4,13 @@ import { Gift } from 'lucide-vue-next'
 import { getFirstImageUrl } from '../../../utils/image'
 import { appleFace, type Product } from '../catalog'
 
-const props = defineProps<{ product: Product; face?: number | null; stacked?: boolean; compact?: boolean }>()
+const props = defineProps<{ product: Product; face?: number | null; stacked?: boolean; compact?: boolean; expanded?: boolean }>()
 const face = computed(() => props.face ?? appleFace(props.product))
 // Apple Gift Card e-mail designs, from https://www.apple.com/shop/buy-giftcard/giftcard
 // The catalog image still takes precedence if the merchant replaces the shared original.
 const designs: Record<number, string> = { 50: 'geode', 100: 'melted', 200: 'fogcamo', 500: 'convo', 1000: 'lofi' }
 const assets = import.meta.glob<string>('../art/**/*.webp', { eager: true, query: '?url', import: 'default' })
-const sizes = computed(() => props.compact ? '(max-width: 640px) 14vw, 88px'
+const sizes = computed(() => props.expanded ? '600px' : props.compact ? '(max-width: 640px) 14vw, 88px'
   : props.stacked ? '(max-width: 480px) 25vw, (max-width: 760px) 114px, min(12vw, 150px)'
     : '(max-width: 880px) 28vw, min(15vw, 185px)')
 const source = computed(() => getFirstImageUrl(props.product.images))

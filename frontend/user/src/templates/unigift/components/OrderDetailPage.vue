@@ -6,7 +6,9 @@ import { Badge } from '@/components/ui/badge'
 import { guestOrderAPI, userOrderAPI } from '../../../api'
 import { useGuestOrderDetail } from '../../../composables/useGuestOrderDetail'
 import { useOrderDetail } from '../../../composables/useOrderDetail'
-import { followsDelivery, paymentDestination } from '../orders'
+import { followsDelivery, paymentDestination, supportSummary } from '../orders'
+import OrderCopy from './OrderCopy.vue'
+import OrderProgress from './OrderProgress.vue'
 import OrderGuestFields from './OrderGuestFields.vue'
 import OrderPage from './OrderPage.vue'
 import OrderReceipt from './OrderReceipt.vue'
@@ -18,6 +20,10 @@ const detail = props.guest ? useGuestOrderDetail() : useOrderDetail()
 const guestActions = 'auth' in detail ? detail : null
 const memberActions = 'cancelOrder' in detail ? detail : null
 const { loading, order, statusLabel, statusVariant, fulfillmentDownloading, handleDownloadFulfillment } = detail
+const summary = computed(() => order.value ? supportSummary(order.value, {
+  order: t('orders.orderNo'), state: t('payment.orderStatus'),
+  amount: t('unigift.orders.total'), time: t('orderDetail.paidAtLabel'),
+}, statusLabel(order.value.status), detail.formatDate(order.value.paid_at)) : '')
 // For a single completed delivery, put the customer's next action above the mobile dock.
 // Keep a multi-order or refund summary first so partial states are always visible.
 const readyToCollect = computed(() => {
@@ -30,6 +36,7 @@ const busy = ref(false)
 const visible = ref(false)
 const pollLimit = 12
 let checksLeft = pollLimit
+const paused = ref(false)
 function updateVisibility() { visible.value = !document.hidden }
 onMounted(() => {
   updateVisibility()
@@ -41,7 +48,8 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', updateVis
 // receipt is on screen. Never put a response back after clearing guest details or changing orders.
 watch([order, visible, loading, busy], ([current, foreground, fetching, interacting], _, cleanup) => {
   if (!foreground || fetching || interacting || !current?.order_no || !followsDelivery(current.status)) return
-  if (!checksLeft || (guestActions && guestActions.viewState.value !== 'detail')) return
+  if (guestActions && guestActions.viewState.value !== 'detail') return
+  if (!checksLeft) { paused.value = true; return }
   let stopped = false
   const timer = window.setTimeout(async () => {
     if (stopped || document.hidden || order.value !== current || !followsDelivery(current.status)) return
@@ -57,10 +65,14 @@ watch([order, visible, loading, busy], ([current, foreground, fetching, interact
         order.value = fresh
       } else if (!stopped) {
         checksLeft = 0
+        paused.value = true
       }
     } catch {
       // Keep the last confirmed state. Manual refresh still uses the regular authentication flow.
-      if (!stopped) checksLeft = 0
+      if (!stopped) {
+        checksLeft = 0
+        paused.value = true
+      }
     }
   }, 10_000)
   cleanup(() => { stopped = true; window.clearTimeout(timer) })
@@ -79,6 +91,7 @@ async function cancel() {
 async function refresh() {
   if (busy.value) return
   checksLeft = pollLimit
+  paused.value = false
   busy.value = true
   try {
     if (guestActions) await guestActions.handleAuthSubmit()
@@ -115,7 +128,7 @@ async function refresh() {
       <button type="button" class="ug-button" :disabled="busy" @click="refresh">{{ t('errorBoundary.retry') }}</button>
     </div>
     <div v-else class="uo-stack">
-      <section class="uo-panel uo-stack">
+      <section class="uo-panel uo-stack uo-receipt-summary">
         <div class="uo-line">
           <h2 class="uo-actions">
             <CheckCircle2 v-if="['completed', 'delivered'].includes(order.status)" aria-hidden="true" class="uo-success" />
@@ -124,8 +137,14 @@ async function refresh() {
           </h2>
           <div class="uo-status" aria-live="polite"><Badge :variant="statusVariant(order.status)">{{ statusLabel(order.status) }}</Badge></div>
         </div>
-        <p v-if="['paid', 'fulfilling'].includes(order.status)" class="uo-success" role="status">{{ t('unigift.orders.progress') }}</p>
-        <div class="uo-line uo-note"><span>{{ t('orders.orderNo') }} {{ order.order_no }}</span><time>{{ detail.formatDate(order.created_at) }}</time></div>
+        <OrderProgress :order="order" />
+        <p v-if="paused && followsDelivery(order.status)" class="uo-warning" role="status">
+          {{ t(order.status === 'pending_payment' ? 'unigift.ordersV3.unconfirmed' : 'unigift.ordersV3.paused') }}
+          <RouterLink class="uo-link" to="/about#contact">{{ t('unigift.ordersV3.support') }}</RouterLink>
+        </p>
+        <p v-else-if="['paid', 'fulfilling'].includes(order.status)" class="uo-success" role="status">{{ t('unigift.orders.progress') }}</p>
+        <p v-else-if="order.status === 'partially_delivered'" class="uo-note" role="status">{{ t('unigift.ordersV3.partialHelp') }}</p>
+        <div class="uo-line uo-note uo-receipt-info"><OrderCopy :text="order.order_no" /><time>{{ detail.formatDate(order.created_at) }}</time></div>
         <div v-if="followsDelivery(order.status)" class="uo-actions">
           <template v-if="order.status === 'pending_payment'">
             <RouterLink :to="paymentDestination(order.order_no, !!guest)" class="ug-button">{{ t('orderDetail.payNow') }}</RouterLink>
@@ -140,10 +159,17 @@ async function refresh() {
       </section>
       <OrderReceipt :order="order" :guest="guest" :helpers="detail" :downloading="fulfillmentDownloading"
         @download="handleDownloadFulfillment" />
-      <div class="uo-line">
-        <RouterLink class="uo-link" to="/about">{{ t('unigift.orders.support') }}</RouterLink>
-        <button v-if="guestActions" type="button" class="uo-link" @click="guestActions.clearAuth()">{{ t('unigift.orders.clear') }}</button>
-      </div>
+      <section class="uo-panel uo-stack uo-compact uo-support">
+        <div class="uo-line">
+          <h2>{{ t('unigift.orders.support') }}</h2>
+          <RouterLink class="uo-link" to="/about#contact">{{ t('unigift.ordersV3.support') }}</RouterLink>
+        </div>
+        <p v-if="summary" class="uo-note">{{ t('unigift.ordersV3.summaryHint') }}</p>
+        <div class="uo-line">
+          <OrderCopy v-if="summary" :text="summary" summary />
+          <button v-if="guestActions" type="button" class="uo-link" @click="guestActions.clearAuth()">{{ t('unigift.orders.clear') }}</button>
+        </div>
+      </section>
     </div>
   </OrderPage>
 </template>

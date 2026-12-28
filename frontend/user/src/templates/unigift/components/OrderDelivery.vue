@@ -3,10 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, Download, Eye, EyeOff, LockKeyhole } from 'lucide-vue-next'
 import { copyText } from '../../../utils/clipboard'
-import { deliveryContent } from '../orders'
+import { deliveryCards, deliveryContent } from '../orders'
 
 const props = defineProps<{
-  fulfillment: { status?: string; payload?: string; payload_line_count?: number }
+  fulfillment: Parameters<typeof deliveryCards>[0]
+  items?: Parameters<typeof deliveryCards>[1]
   lines: string[]
   truncated: boolean
   downloading: boolean
@@ -14,10 +15,15 @@ const props = defineProps<{
 defineEmits<{ download: [] }>()
 const { t } = useI18n()
 const value = computed(() => deliveryContent(props.fulfillment, props.lines, props.truncated))
+const cards = computed(() => deliveryCards(props.fulfillment, props.items, props.lines, props.truncated))
+// Only row numbers are kept for this mounted receipt. No keys or markers go into browser storage.
+const marked = ref(new Set<number>())
 const visible = ref(false)
 const copied = ref(false)
 const failed = ref(false)
 const copying = ref(false)
+const copyingIndex = ref<number | undefined>()
+const failedIndex = ref<number | undefined>()
 let attempt = 0
 let hideTimer: number | undefined
 let copyTimer: number | undefined
@@ -25,8 +31,10 @@ let copyTimer: number | undefined
 function conceal() {
   attempt++
   copying.value = false
+  copyingIndex.value = undefined
   visible.value = false
   failed.value = false
+  failedIndex.value = undefined
   copied.value = false
   window.clearTimeout(hideTimer)
   window.clearTimeout(copyTimer)
@@ -36,28 +44,46 @@ function toggle() {
   visible.value = true
   hideTimer = window.setTimeout(conceal, 60_000)
 }
-async function copy() {
+async function copy(index?: number) {
   if (!value.value || props.truncated || copying.value) return
+  const text = index === undefined ? value.value : cards.value[index]
+  if (!text) return
   const current = ++attempt
   copying.value = true
+  copyingIndex.value = index
   failed.value = false
+  failedIndex.value = undefined
   copied.value = false
   window.clearTimeout(copyTimer)
   try {
-    await copyText(value.value)
+    await copyText(text)
     if (current !== attempt) return
-    copied.value = true
-    copyTimer = window.setTimeout(() => { copied.value = false }, 2000)
+    if (index === undefined) {
+      copied.value = true
+      marked.value = new Set(cards.value.keys())
+      copyTimer = window.setTimeout(() => { copied.value = false }, 2000)
+    } else {
+      marked.value.add(index)
+    }
   } catch {
-    if (current === attempt) failed.value = true
+    if (current === attempt) {
+      failed.value = true
+      failedIndex.value = index
+    }
   } finally {
-    if (current === attempt) copying.value = false
+    if (current === attempt) {
+      copying.value = false
+      copyingIndex.value = undefined
+    }
   }
 }
 function checkHidden() {
   if (document.hidden) conceal()
 }
-watch([value, () => props.truncated], conceal)
+watch([value, () => cards.value.length, () => props.truncated], () => {
+  conceal()
+  marked.value.clear()
+})
 onMounted(() => {
   document.addEventListener('visibilitychange', checkHidden)
   window.addEventListener('pagehide', conceal)
@@ -71,7 +97,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="fulfillment.status === 'delivered' && (value || truncated)" class="uo-delivery uo-stack">
-    <div v-if="value" class="uo-code">
+    <div v-if="cards.length" class="uo-line uo-note uo-batch-count" aria-live="polite">
+      <span>{{ t('unigift.ordersV3.copiedCount', { done: marked.size, count: cards.length }) }}</span>
+    </div>
+    <div v-else-if="value" class="uo-code">
       <code v-if="visible" translate="no" dir="ltr">{{ value }}</code>
       <span v-else class="uo-actions"><LockKeyhole aria-hidden="true" :size="17" />{{ t('unigift.orders.safe') }}</span>
     </div>
@@ -83,16 +112,35 @@ onBeforeUnmount(() => {
       <button v-if="truncated" type="button" class="ug-button" :disabled="downloading" @click="$emit('download')">
         <Download aria-hidden="true" :size="16" />{{ downloading ? t('orderDetail.fulfillmentDownloading') : t('orderDetail.fulfillmentDownload') }}
       </button>
-      <button v-else type="button" class="ug-button" aria-live="polite" :aria-busy="copying" :aria-disabled="copying" @click="copy">
+      <button v-else type="button" class="ug-button" aria-live="polite" :aria-busy="copying && copyingIndex === undefined" :aria-disabled="copying" @click="copy()">
         <component :is="copied ? Check : Copy" :size="16" aria-hidden="true" />
-        {{ copied ? t('orderDetail.fulfillmentCopied') : t('orderDetail.fulfillmentCopy') }}
+        {{ copied ? t('orderDetail.fulfillmentCopied') : t(cards.length ? 'unigift.ordersV3.copyAll' : 'orderDetail.fulfillmentCopy') }}
       </button>
       <button v-if="value" type="button" class="ug-button ug-button--quiet" :aria-expanded="visible" @click="toggle">
         <component :is="visible ? EyeOff : Eye" :size="16" aria-hidden="true" />
         {{ visible ? t('unigift.orders.hide') : t('unigift.orders.show') }}
       </button>
     </div>
-    <p v-if="failed" class="uo-error" role="alert">{{ t(visible ? 'unigift.orders.manualCopy' : 'unigift.orders.showToCopy', { show: t('unigift.orders.show') }) }}</p>
+    <p v-if="failed && failedIndex === undefined" class="uo-error" role="alert">{{ t(visible ? 'unigift.orders.manualCopy' : 'unigift.orders.showToCopy', { show: t('unigift.orders.show') }) }}</p>
+    <template v-if="cards.length">
+      <p class="uo-note">{{ t('unigift.ordersV3.batchHint') }}</p>
+      <ol class="uo-batch">
+        <li v-for="n in cards.length" :key="n" :class="{ 'uo-batch-done': marked.has(n - 1) }">
+          <span class="uo-batch-label">
+            <LockKeyhole v-if="!visible" aria-hidden="true" :size="15" />
+            {{ t('unigift.ordersV3.card', { n }) }}
+          </span>
+          <button class="uo-link" type="button" :aria-busy="copying && copyingIndex === n - 1"
+            :aria-disabled="copying" :aria-label="t(marked.has(n - 1) ? 'unigift.ordersV3.copiedCard' : 'unigift.ordersV3.copyCard', { n })"
+            @click="copy(n - 1)">
+            <component :is="marked.has(n - 1) ? Check : Copy" :size="16" aria-hidden="true" />
+            {{ t(marked.has(n - 1) ? 'orderDetail.fulfillmentCopied' : 'unigift.ordersV3.copyRow') }}
+          </button>
+          <p v-if="failed && failedIndex === n - 1" class="uo-error" role="alert">{{ t(visible ? 'unigift.orders.manualCopy' : 'unigift.orders.showToCopy', { show: t('unigift.orders.show') }) }}</p>
+          <code v-if="visible" translate="no" dir="ltr">{{ cards[n - 1] }}</code>
+        </li>
+      </ol>
+    </template>
     <p class="uo-note">{{ t('unigift.orders.private') }}</p>
   </div>
 </template>

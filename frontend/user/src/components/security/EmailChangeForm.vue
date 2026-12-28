@@ -1,16 +1,17 @@
 <template>
   <form class="space-y-6" @submit.prevent="$emit('submit')">
     <div>
-      <Label class="mb-2 block">{{ t('personalCenter.security.currentEmailLabel') }}</Label>
-      <Input :model-value="currentEmailDisplay" disabled class="h-11" />
+      <Label :for="currentEmailId" class="mb-2 block">{{ t('personalCenter.security.currentEmailLabel') }}</Label>
+      <Input :id="currentEmailId" :model-value="currentEmailDisplay" disabled class="h-11" />
       <p v-if="!requiresOldEmailCode" class="mt-2 text-xs text-muted-foreground">
         {{ t('personalCenter.security.bindOnlyTip') }}
       </p>
     </div>
 
     <div>
-      <Label class="mb-2 block">{{ t('personalCenter.security.newEmailLabel') }}</Label>
+      <Label :for="newEmailId" class="mb-2 block">{{ t('personalCenter.security.newEmailLabel') }}</Label>
       <Input
+        :id="newEmailId"
         :model-value="newEmail"
         @update:model-value="(v) => $emit('update:newEmail', String(v))"
         type="email"
@@ -21,9 +22,10 @@
 
     <div class="grid grid-cols-1 gap-4" :class="requiresOldEmailCode ? 'lg:grid-cols-2' : ''">
       <div v-if="requiresOldEmailCode">
-        <Label class="mb-2 block">{{ t('personalCenter.security.oldCodeLabel') }}</Label>
+        <Label :for="oldCodeId" class="mb-2 block">{{ t('personalCenter.security.oldCodeLabel') }}</Label>
         <div class="flex flex-col gap-2 sm:flex-row">
           <Input
+            :id="oldCodeId"
             :model-value="oldCode"
             @update:model-value="(v) => $emit('update:oldCode', String(v))"
             :placeholder="t('personalCenter.security.codePlaceholder')"
@@ -43,9 +45,10 @@
       </div>
 
       <div>
-        <Label class="mb-2 block">{{ t('personalCenter.security.newCodeLabel') }}</Label>
+        <Label :for="newCodeId" class="mb-2 block">{{ t('personalCenter.security.newCodeLabel') }}</Label>
         <div class="flex flex-col gap-2 sm:flex-row">
           <Input
+            :id="newCodeId"
             :model-value="newCode"
             @update:model-value="(v) => $emit('update:newCode', String(v))"
             :placeholder="t('personalCenter.security.codePlaceholder')"
@@ -78,12 +81,17 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 const { t } = useI18n()
+const currentEmailId = useId()
+const newEmailId = useId()
+const oldCodeId = useId()
+const newCodeId = useId()
 
 defineProps<{
   currentEmailDisplay: string

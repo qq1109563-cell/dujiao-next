@@ -6,15 +6,19 @@ import { Check, PackageOpen, Search, SearchX, WifiOff, X } from 'lucide-vue-next
 import { useProductList } from '../../composables/useProductList'
 import { useLocalized } from '../../composables/useProduct'
 import { usePageSeo } from '../../composables/usePageSeo'
+import { useAppStore } from '../../stores/app'
+import { shareArt } from './cardActions'
 import { buildCategoryPath } from '../../utils/category'
 import PaginationNav from '../../components/PaginationNav.vue'
 import ProductGrid from './components/ProductGrid.vue'
 import { useWatchedCatalog } from './useStockWatch'
 import { catalogPage } from './catalogPage'
 import { matchingFaces, productKeyword } from './storefront'
+import { appleFace, offerState } from './catalog'
 
 const { t } = useI18n()
 const route = useRoute()
+const app = useAppStore()
 const router = useRouter()
 const { getLocalizedText, siteCurrency } = useLocalized()
 const {
@@ -31,6 +35,8 @@ const paged = computed(() => totalPages.value > 1)
 const matches = computed(() => paged.value ? products.value : matchingFaces(products.value, searchQuery.value, total.value))
 const visible = computed(() => catalogPage(matches.value, siteCurrency.value, inStock.value))
 const noStock = computed(() => inStock.value && products.value.length > 0 && !visible.value.length)
+const allPending = computed(() => !paged.value && matches.value.length > 0 && !narrowed.value &&
+  matches.value.every(item => appleFace(item) && offerState(item, siteCurrency.value) === 'pending'))
 const input = ref<HTMLInputElement>()
 const filters = ref<HTMLElement>()
 const counts = computed(() => {
@@ -64,7 +70,12 @@ watch([filters, selectedCategory], () => {
   const active = button.getBoundingClientRect()
   if (active.left < edge.left || active.right > edge.right) rail.scrollLeft += active.left - edge.left - 4
 }, { flush: 'post' })
-usePageSeo({ title: () => pageName.value, canonicalPath: () => route.path, noindex: () => Boolean(searchQuery.value || inStock.value || unavailable.value) })
+usePageSeo({
+  title: () => pageName.value,
+  canonicalPath: () => route.path,
+  image: () => shareArt(app.config?.brand?.site_name, '', app.config?.seo?.default_og_image || app.config?.brand?.site_logo || ''),
+  noindex: () => Boolean(searchQuery.value || inStock.value || unavailable.value),
+})
 onMounted(initialize)
 onUnmounted(cleanup)
 </script>
@@ -103,6 +114,7 @@ onUnmounted(cleanup)
       <button v-if="unavailable" class="ug-link" type="button" @click="reset">{{ t('unigift.catalog.browse') }}</button>
     </div>
     <template v-else>
+      <p v-if="allPending" class="ug-catalog-note">{{ t('unigift.shopV3.checkStock') }}</p>
       <ProductGrid v-if="visible.length" :products="visible" heading="h2" />
       <div v-else class="ug-list-empty" role="status">
         <component :is="noStock || !narrowed ? PackageOpen : SearchX" :size="36" aria-hidden="true" />
@@ -129,6 +141,7 @@ onUnmounted(cleanup)
 </template>
 
 <style scoped>
+.ug-catalog-note { color: var(--ug-muted); font-size: 14px; line-height: 1.55; margin: 0 0 18px; }
 .ug-products { padding-block: clamp(28px, 4.7vw, 66px); }
 .ug-shelf-head, .ug-filters, .ug-results-bar, .ug-results-bar > div { display: flex; align-items: center; flex-wrap: wrap; }
 .ug-shelf-head, .ug-results-bar { justify-content: space-between; gap: 8px 20px; }
@@ -137,6 +150,9 @@ onUnmounted(cleanup)
 .ug-shelf-head form { display: flex; align-items: center; gap: 9px; padding: 0 3px 0 15px; background: white; min-height: 46px; border-radius: 15px; color: var(--ug-muted); border: 1px solid #e0e0e5; width: min(100%, 328px); }
 .ug-shelf-head input { min-width: 0; flex: 1; height: 40px; color: var(--ug-text); background: transparent; font-size: 16px; }
 .ug-shelf-head input::placeholder { color: var(--ug-muted); }
+.ug-shelf-head form:focus-within { border-color: var(--ug-accent); box-shadow: 0 0 0 2px var(--ui-focus-ring); }
+.ug-products .ug-shelf-head form input:focus-visible { outline: none; }
+@media (forced-colors: active) { .ug-shelf-head form:focus-within { outline: 2px solid Highlight; } }
 .ug-filters { gap: 8px; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: thin; padding: 6px; margin: -6px -6px 8px; }
 .ug-filters button { flex: 0 0 auto; max-width: min(86%, 19em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 24px; background: #fff; padding: 8px 17px; min-height: 44px; font-size: 14px; font-weight: 535; }
 .ug-filters button[aria-pressed=true] { background: var(--ug-text); color: white; }
