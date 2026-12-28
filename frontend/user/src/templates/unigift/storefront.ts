@@ -1,5 +1,5 @@
 import type { PublicCategory } from '../../utils/category.ts'
-import type { Product } from './catalog.ts'
+import { appleFace, type Product } from './catalog.ts'
 
 // A first page alone cannot tell us whether a category has any products.
 export function storefrontCategories(categories: PublicCategory[], products: Product[], total: number) {
@@ -27,6 +27,23 @@ export function swipeDirection(x: number, y: number) {
 
 export function productKeyword(text: string) {
   const value = text.trim()
-  const face = /^(?:US\s*)?\$\s*([1-9][0-9]{0,5})$/i.exec(value)
-  return face?.[1] ?? value
+  const amount = value.normalize('NFKC')
+  const prefix = /^(?:USD|(?:US\s*)?\$)\s*/i
+  const digits = prefix.test(amount) ? amount.replace(prefix, '') : amount.replace(/\s*(?:USD|美元|美金)$/i, '')
+  const match = /^([1-9][0-9]{0,5}|[1-9][0-9]{0,2},[0-9]{3})(?:\.00)?$/.exec(digits)
+  return match?.[1]?.replace(',', '') ?? value
+}
+
+// A substring match for 50 also returns 500. Narrow only complete results,
+// preserving other products and partial searches without an exact denomination.
+export function matchingFaces(items: Product[], query: string, total: number) {
+  if (items.length < 2 || total > items.length) return items
+  const keyword = productKeyword(query)
+  if (!/^[1-9][0-9]{0,5}$/.test(keyword)) return items
+  const amount = Number(keyword)
+  if (!items.some(item => appleFace(item) === amount)) return items
+  return items.filter(item => {
+    const face = appleFace(item)
+    return face === null || face === amount
+  })
 }

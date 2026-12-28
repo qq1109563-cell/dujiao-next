@@ -5,12 +5,27 @@ import { useLocalized } from '../../../composables/useProduct'
 import { appleFace, offerState, type Product } from '../catalog'
 
 const props = defineProps<{ products: Product[]; selected: string }>()
-defineEmits<{ select: [product: Product] }>()
+const emit = defineEmits<{ select: [product: Product] }>()
 const { t } = useI18n()
 const { siteCurrency } = useLocalized()
 const stateLabel = { pending: 'unigift.soon', out: 'unigift.later', ready: 'unigift.available' }
 const states = computed(() => props.products.map(item => offerState(item, siteCurrency.value)))
 const mixed = computed(() => states.value.includes('ready') && states.value.some(state => state !== 'ready'))
+
+function focusChoice(event: KeyboardEvent, index: number) {
+  if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+  const count = props.products.length
+  const target = {
+    ArrowLeft: (index + count - 1) % count,
+    ArrowRight: (index + 1) % count,
+    Home: 0,
+    End: count - 1,
+  }[event.key]
+  if (target === undefined) return
+  event.preventDefault()
+  const group = (event.currentTarget as HTMLElement).parentElement
+  group?.querySelectorAll('button')[target]?.focus()
+}
 </script>
 
 <template>
@@ -19,7 +34,7 @@ const mixed = computed(() => states.value.includes('ready') && states.value.some
       :class="{ 'ug-faces__unavailable': mixed && states[i] !== 'ready' }"
       :title="t(stateLabel[states[i]!])"
       :aria-label="t('unigift.detail.faceValue', { amount: appleFace(item) }) + ' · ' + t(stateLabel[states[i]!])"
-      @click="$emit('select', item)">
+      @keydown="focusChoice($event, i)" @click="emit('select', item)">
       ${{ appleFace(item) }}
     </button>
   </div>

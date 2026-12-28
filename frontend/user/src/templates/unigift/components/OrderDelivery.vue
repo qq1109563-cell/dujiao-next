@@ -17,10 +17,14 @@ const value = computed(() => deliveryContent(props.fulfillment, props.lines, pro
 const visible = ref(false)
 const copied = ref(false)
 const failed = ref(false)
+const copying = ref(false)
+let attempt = 0
 let hideTimer: number | undefined
 let copyTimer: number | undefined
 
 function conceal() {
+  attempt++
+  copying.value = false
   visible.value = false
   failed.value = false
   copied.value = false
@@ -33,21 +37,27 @@ function toggle() {
   hideTimer = window.setTimeout(conceal, 60_000)
 }
 async function copy() {
-  if (!value.value || props.truncated) return
+  if (!value.value || props.truncated || copying.value) return
+  const current = ++attempt
+  copying.value = true
   failed.value = false
+  copied.value = false
+  window.clearTimeout(copyTimer)
   try {
     await copyText(value.value)
+    if (current !== attempt) return
     copied.value = true
-    window.clearTimeout(copyTimer)
     copyTimer = window.setTimeout(() => { copied.value = false }, 2000)
   } catch {
-    failed.value = true
+    if (current === attempt) failed.value = true
+  } finally {
+    if (current === attempt) copying.value = false
   }
 }
 function checkHidden() {
   if (document.hidden) conceal()
 }
-watch(value, conceal)
+watch([value, () => props.truncated], conceal)
 onMounted(() => {
   document.addEventListener('visibilitychange', checkHidden)
   window.addEventListener('pagehide', conceal)
@@ -73,7 +83,7 @@ onBeforeUnmount(() => {
       <button v-if="truncated" type="button" class="ug-button" :disabled="downloading" @click="$emit('download')">
         <Download aria-hidden="true" :size="16" />{{ downloading ? t('orderDetail.fulfillmentDownloading') : t('orderDetail.fulfillmentDownload') }}
       </button>
-      <button v-else type="button" class="ug-button" aria-live="polite" @click="copy">
+      <button v-else type="button" class="ug-button" aria-live="polite" :aria-busy="copying" :aria-disabled="copying" @click="copy">
         <component :is="copied ? Check : Copy" :size="16" aria-hidden="true" />
         {{ copied ? t('orderDetail.fulfillmentCopied') : t('orderDetail.fulfillmentCopy') }}
       </button>
@@ -82,7 +92,7 @@ onBeforeUnmount(() => {
         {{ visible ? t('unigift.orders.hide') : t('unigift.orders.show') }}
       </button>
     </div>
-    <p v-if="failed" class="uo-error" role="alert">{{ t('payment.copyFailed') }}</p>
+    <p v-if="failed" class="uo-error" role="alert">{{ t(visible ? 'unigift.orders.manualCopy' : 'unigift.orders.showToCopy', { show: t('unigift.orders.show') }) }}</p>
     <p class="uo-note">{{ t('unigift.orders.private') }}</p>
   </div>
 </template>

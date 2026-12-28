@@ -6,7 +6,7 @@ import App from './App.vue'
 import router, { warmupCommonRoutes } from './router'
 import i18n, { detectLocale, setI18nLocale, warmupLocaleMessages } from './i18n'
 import { useTelegramMiniAppStore } from './stores/telegramMiniApp'
-import { initTemplateOverride } from './templates/registry'
+import { getActiveTemplate, initTemplateOverride } from './templates/registry'
 
 // 预览用：?template=vault 持久化激活模板（站长正式切换走站点配置）
 initTemplateOverride()
@@ -39,6 +39,12 @@ Promise.all([
 })
 
 void router.isReady().then(() => {
-    warmupCommonRoutes()
-    warmupLocaleMessages()
+  warmupCommonRoutes()
+  if (getActiveTemplate() === 'unigift') {
+    // Language packs still load on selection. Let the card artwork load first.
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+    if (connection?.saveData || !navigator.onLine || document.hidden) return
+    if (['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '')) return
+  }
+  warmupLocaleMessages()
 })

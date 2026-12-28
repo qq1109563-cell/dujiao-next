@@ -32,7 +32,7 @@ const languages = ['zh-CN', 'zh-TW', 'en-US']
 const selectLanguage = (code: string) => { app.setLocale(code); closeMenu() }
 const orderPath = computed(() => auth.isAuthenticated ? '/me/orders' : '/guest/orders')
 const profilePath = computed(() => auth.isAuthenticated ? '/me' : '/auth/login')
-const hideDock = computed(() => route.path.startsWith('/auth/') || ['product-detail','cart','checkout','payment'].includes(String(route.name)))
+const hideDock = computed(() => !route.name || route.path.startsWith('/auth/') || ['product-detail','cart','checkout','payment'].includes(String(route.name)))
 const logoError = ref(false)
 const panel = ref<HTMLDialogElement>()
 const search = ref<InstanceType<typeof ProductSearch>>()
@@ -48,9 +48,27 @@ const tabs = computed(() => [
   { to: profilePath.value, text: t('unigift.my'), icon: CircleUserRound, active: route.path.startsWith('/me') && route.path !== '/me/orders' },
 ])
 
+let trigger: HTMLElement | null = null
+let openedAt = ''
 function closeMenu() { panel.value?.close() }
-function onClose() { if (!panel.value?.open) searchOpen.value = false }
-async function openMenu(next: typeof mode.value) {
+async function onClose() {
+  if (panel.value?.open) return
+  searchOpen.value = false
+  const target = trigger
+  const origin = openedAt
+  trigger = null
+  // WebKit dispatches close while focus is still on the hidden search field.
+  await nextTick()
+  if (!panel.value || panel.value.open || route.fullPath !== origin) return
+  if (document.activeElement !== document.body && !panel.value.contains(document.activeElement)) return
+  const button = target?.isConnected ? target : document.querySelector<HTMLElement>('.ug-quicksearch')
+  button?.focus({ preventScroll: true })
+}
+async function openMenu(next: typeof mode.value, event: MouseEvent) {
+  if (!panel.value?.open) {
+    trigger = event.currentTarget as HTMLElement
+    openedAt = route.fullPath
+  }
   mode.value = next
   searchOpen.value = next === 'search'
   await nextTick()
@@ -99,22 +117,27 @@ useHead({
           <RouterLink :to="orderPath" active-class="is-here">{{ t('unigift.orderLookup') }}</RouterLink>
         </nav>
         <div class="ug-tools">
-          <button type="button" class="ug-icon ug-quicksearch" aria-haspopup="dialog" :aria-label="t('unigift.search')" @click="openMenu('search')"><Search /><span>{{ t('unigift.search') }}</span></button>
-          <button type="button" class="ug-icon ug-language" :aria-label="t('navbar.selectLanguage')" @click="openMenu('language')"><Globe2 /></button>
-          <button v-if="stock.watched.length" type="button" class="ug-icon ug-watchlist" :aria-label="t('unigift.store.alertCount', { count: stock.watched.length })" @click="openMenu('watches')">
+          <button type="button" class="ug-icon ug-quicksearch" aria-haspopup="dialog" :aria-label="t('unigift.search')" @click="openMenu('search', $event)"><Search /><span>{{ t('unigift.search') }}</span></button>
+          <button type="button" class="ug-icon ug-language" :aria-label="t('navbar.selectLanguage')" @click="openMenu('language', $event)"><Globe2 /></button>
+          <button v-if="stock.watched.length" type="button" class="ug-icon ug-watchlist" :aria-label="t('unigift.store.alertCount', { count: stock.watched.length })" @click="openMenu('watches', $event)">
             <Bell /><span v-if="stock.arrivals.length" />
           </button>
           <RouterLink to="/cart" class="ug-icon ug-bag" :aria-label="t('navbar.cart') + ' ' + cart.totalItems">
             <ShoppingBag /><span v-if="cart.totalItems">{{ cart.totalItems > 99 ? '99+' : cart.totalItems }}</span>
           </RouterLink>
-          <button v-if="auth.isAuthenticated" type="button" class="ug-login" @click="openMenu('account')">{{ t('unigift.my') }}</button>
+          <button v-if="auth.isAuthenticated" type="button" class="ug-login" @click="openMenu('account', $event)">{{ t('unigift.my') }}</button>
           <RouterLink v-else :to="profilePath" class="ug-login">{{ t('navbar.login') }}</RouterLink>
-          <button type="button" class="ug-icon ug-menu-toggle" :aria-label="t('unigift.menu')" @click="openMenu('menu')"><Menu /></button>
+          <button type="button" class="ug-icon ug-menu-toggle" :aria-label="t('unigift.menu')" @click="openMenu('menu', $event)"><Menu /></button>
         </div>
       </div>
     </header>
     <div v-if="stock.arrivals.length && ['home','product-detail','products','category-products'].includes(String(route.name))" class="ug-arrivals" role="status">
-      <div v-for="item in stock.arrivals" :key="item.slug" class="ug-wrap">
+      <div v-if="stock.arrivals.length > 1" class="ug-wrap">
+        <button class="ug-arrival-summary" type="button" aria-haspopup="dialog" @click="openMenu('watches', $event)">
+          <Bell :size="16" aria-hidden="true" />{{ t('unigift.store.arrivalCount', { count: stock.arrivals.length }) }}<ChevronRight :size="16" aria-hidden="true" />
+        </button>
+      </div>
+      <div v-for="item in stock.arrivals" v-else :key="item.slug" class="ug-wrap">
         <a :href="router.resolve({ name: 'product-detail', params: { slug: item.slug } }).href">
           {{ t('unigift.arrived', { n: appleFace(item) }) }}<ChevronRight :size="16" />
         </a>
@@ -142,7 +165,7 @@ useHead({
         </div>
         <div class="ug-footer__base"><span>© {{ currentYear }} {{ brandSiteName }}</span>
           <RouterLink to="/privacy">{{ t('footer.privacy') }}</RouterLink><RouterLink to="/terms">{{ t('footer.terms') }}</RouterLink>
-          <button type="button" @click="openMenu('language')"><Globe2 :size="14" />{{ t('unigift.langNames.' + langIndex) }}</button>
+          <button type="button" @click="openMenu('language', $event)"><Globe2 :size="14" />{{ t('unigift.langNames.' + langIndex) }}</button>
         </div>
       </div>
     </footer>
@@ -158,11 +181,16 @@ useHead({
         </div>
         <ProductSearch v-if="mode === 'search' && searchOpen" ref="search" :initial="phrase" @close="closeMenu" />
         <div v-else-if="mode === 'watches'" class="ug-notifications">
-          <p role="status">{{ t(!stock.watched.length ? 'unigift.store.noAlerts' : stock.sessionOnly ? 'unigift.temporary' : 'unigift.watchInfo') }}</p>
+          <p>{{ t(!stock.watched.length ? 'unigift.store.noAlerts' : stock.sessionOnly ? 'unigift.temporary' : 'unigift.watchInfo') }}</p>
+          <section v-if="stock.watched.length && (stock.status === 'failed' || stock.status === 'offline')" class="ug-stock-warning" role="status">
+            <span>{{ t(stock.status === 'offline' ? 'unigift.store.offline' : 'unigift.store.checkFailed') }}</span>
+            <button v-if="stock.status === 'failed'" type="button" class="ug-link" @click="stock.retry()">{{ t('errorBoundary.retry') }}</button>
+          </section>
           <div v-for="slug in stock.watched" :key="slug">
             <RouterLink :to="{ name: 'product-detail', params: { slug } }" @click="closeMenu">
               <span>{{ t('unigift.apple') }} · US${{ appleFace({ slug }) }}</span>
               <small v-if="stock.arrivals.some(item => item.slug === slug)">{{ t('unigift.available') }}</small>
+              <small v-else-if="stock.status === 'ready'" class="ug-watch-state">{{ t(stock.latest.some(item => item.slug === slug) ? 'unigift.store.waiting' : 'unigift.store.notListed') }}</small>
               <ChevronRight :size="16" />
             </RouterLink>
             <button class="ug-icon" type="button" :aria-label="t('unigift.store.removeAlert', { amount: appleFace({ slug }) })" @click="stock.toggle(slug)"><X /></button>
@@ -187,7 +215,7 @@ useHead({
             <RouterLink v-if="item.type === 'route'" :to="item.path" :target="item.target">{{ item.label }}<ChevronRight /></RouterLink>
             <a v-else :href="item.path" :target="item.target" rel="noopener noreferrer">{{ item.label }}<ChevronRight /></a>
           </template>
-          <button type="button" @click.stop="openMenu('language')">{{ t('navbar.selectLanguage') }}<Globe2 /></button>
+          <button type="button" @click.stop="openMenu('language', $event)">{{ t('navbar.selectLanguage') }}<Globe2 /></button>
           <button v-if="auth.isAuthenticated" type="button" @click="auth.logout('/')">{{ t('navbar.logout') }}<LogOut /></button>
         </div>
       </section>

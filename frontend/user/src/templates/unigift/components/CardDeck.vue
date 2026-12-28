@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { appleFace, type Product } from '../catalog'
@@ -13,7 +13,15 @@ const previous = computed(() => adjacentFace(props.items, props.current.slug, -1
 const next = computed(() => adjacentFace(props.items, props.current.slug, 1))
 const sides = computed(() => [previous.value, next.value])
 const direction = ref(1)
+const fan = ref<HTMLElement>()
 let start: { x: number; y: number; id: number } | null = null
+function resetGesture() {
+  start = null
+  fan.value?.style.removeProperty('--drag-x')
+  fan.value?.style.removeProperty('--drag-angle')
+  fan.value?.classList.remove('ug-deck__fan--moving')
+}
+watch(() => props.current.slug, resetGesture)
 function step(delta: -1 | 1) {
   const product = delta === 1 ? next.value : previous.value
   if (!product) return
@@ -21,15 +29,29 @@ function step(delta: -1 | 1) {
   emit('select', product)
 }
 function begin(e: PointerEvent) {
-  if (!e.isPrimary || e.button !== 0) { start = null; return }
+  if (!e.isPrimary || e.button !== 0 || !next.value) return resetGesture()
   start = { x: e.clientX, y: e.clientY, id: e.pointerId }
   const surface = e.currentTarget as HTMLElement
-  surface.setPointerCapture(e.pointerId)
+  if (surface.hasPointerCapture?.(e.pointerId) === false) {
+    try { surface.setPointerCapture(e.pointerId) } catch { resetGesture() }
+  }
+}
+function move(e: PointerEvent) {
+  if (!start || e.pointerId !== start.id || !fan.value) return
+  const x = e.clientX - start.x
+  const y = e.clientY - start.y
+  if (Math.abs(y) > 12 && Math.abs(x) < Math.abs(y)) return resetGesture()
+  if (Math.abs(x) < 5 && !fan.value.classList.contains('ug-deck__fan--moving')) return
+  // A bounded hint while dragging. Keep the displayed face and price unchanged until release.
+  const offset = 36 * Math.tanh(x / 80)
+  fan.value.style.setProperty('--drag-x', offset + 'px')
+  fan.value.style.setProperty('--drag-angle', offset / 12 + 'deg')
+  fan.value.classList.add('ug-deck__fan--moving')
 }
 function end(e: PointerEvent) {
   if (!start || e.pointerId !== start.id) return
   const delta = swipeDirection(e.clientX - start.x, e.clientY - start.y)
-  start = null
+  resetGesture()
   if (delta) step(delta)
 }
 </script>
@@ -37,8 +59,8 @@ function end(e: PointerEvent) {
 <template>
   <div class="ug-deck" :class="{ 'ug-deck--back': direction < 0 }" :data-value="appleFace(current)"
     @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
-    <div class="ug-deck__fan" :class="{ 'ug-deck__fan--active': !!next }"
-      @pointerdown="begin" @pointerup="end" @pointercancel="start = null" @dragstart.prevent>
+    <div ref="fan" class="ug-deck__fan" :class="{ 'ug-deck__fan--active': !!next }"
+      @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="resetGesture" @lostpointercapture="resetGesture" @dragstart.prevent>
       <GiftArt :product="current" stacked />
       <template v-for="(item, index) in sides" :key="index">
         <GiftArt v-if="item && (index === 1 || items.length > 2)" :product="item" compact
@@ -77,6 +99,8 @@ function end(e: PointerEvent) {
 .ug-deck__step:active::before { scale: .91; }
 @media (hover:hover) { .ug-deck__step:hover::before { scale: 1.1; } }
 @media (prefers-reduced-motion: no-preference) {
+  .ug-deck__fan > .ug-art--stack { transition: transform .2s cubic-bezier(.2,.75,.3,1); }
+  .ug-deck__fan--moving > .ug-art--stack { transform: translate(var(--drag-x), 9%) rotate(var(--drag-angle)); transition: none; }
   .ug-deck__fan > .ug-art--stack :deep(.ug-sheet) { animation: ug-choose .32s cubic-bezier(.24,.8,.25,1); }
   .ug-deck--back { --entry: -1; }
   @keyframes ug-choose { from { opacity: .72; translate: calc(var(--entry, 1) * 4%) 2%; } }

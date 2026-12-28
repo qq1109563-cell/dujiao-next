@@ -1,20 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowUpRight, ChevronRight, Package, Search, SearchX } from 'lucide-vue-next'
+import { ArrowUpRight, Search, SearchX } from 'lucide-vue-next'
 import { productAPI } from '../../../api/product'
-import { getFirstImageUrl } from '../../../utils/image'
-import { appleFace, type Product } from '../catalog'
-import { productKeyword } from '../storefront'
-import { useOffer } from '../useOffer'
-import GiftArt from './GiftArt.vue'
+import type { Product } from '../catalog'
+import { matchingFaces, productKeyword } from '../storefront'
 
 const props = defineProps<{ initial: string }>()
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 const { t } = useI18n()
-const { getLocalizedText, price, status } = useOffer()
 const input = ref<HTMLInputElement>()
 const results = ref<HTMLUListElement>()
 const phrase = ref(props.initial)
@@ -24,11 +20,10 @@ const entries = ref<Product[]>([])
 const loading = ref(false)
 const failed = ref(false)
 const retry = ref(0)
-const missing = ref(new Set<string>())
+const suggestions = shallowRef<typeof import('./ProductSuggestions.vue').default>()
 const destination = computed(() => ({ path: '/products', query: keyword.value ? { q: keyword.value } : {} }))
 function focus() { input.value?.focus() }
 defineExpose({ focus })
-onMounted(focus)
 function find() {
   if (composing.value) return
   emit('close')
@@ -56,8 +51,15 @@ watch([keyword, retry], ([q], _, cleanup) => {
   entries.value = []
   const timer = window.setTimeout(async () => {
     try {
-      const { data } = await productAPI.list({ page: 1, page_size: 5, search: q || undefined })
-      if (!cancelled) entries.value = (data.data ?? []).slice(0, 5)
+      // Keep the input and submit action available even when thumbnail code is still loading.
+      const [{ data }, view] = await Promise.all([
+        productAPI.list({ page: 1, page_size: 5, search: q || undefined }),
+        import('./ProductSuggestions.vue'),
+      ])
+      if (cancelled) return
+      suggestions.value = view.default
+      const rows = data.data ?? []
+      entries.value = matchingFaces(rows, q, data.pagination?.total ?? rows.length).slice(0, 5)
     } catch {
       if (!cancelled) failed.value = true
     } finally {
@@ -84,17 +86,7 @@ watch([keyword, retry], ([q], _, cleanup) => {
     <button v-if="failed" type="button" class="ug-link ug-find__retry" @click="retry++">{{ t('errorBoundary.retry') }}</button>
     <div v-else-if="!loading && !entries.length" class="ug-find__empty"><SearchX :size="28" />{{ t('unigift.catalog.emptyHint') }}</div>
     <ul ref="results" class="ug-suggestions" :aria-busy="loading">
-      <li v-for="item in entries" :key="item.slug">
-        <RouterLink :to="{ name: 'product-detail', params: { slug: item.slug } }" @click="emit('close')">
-          <GiftArt v-if="appleFace(item)" :product="item" compact />
-          <span v-else class="ug-find__image">
-            <img v-if="getFirstImageUrl(item.images) && !missing.has(item.slug)" :src="getFirstImageUrl(item.images)" alt="" @error="missing.add(item.slug)" />
-            <Package v-else :size="22" aria-hidden="true" />
-          </span>
-          <span class="ug-find__title">{{ getLocalizedText(item.title) || t('unigift.catalog.untitled') }}<small>{{ t(status(item)) }}</small></span>
-          <strong v-if="price(item)">{{ price(item) }}</strong><ChevronRight :size="16" aria-hidden="true" />
-        </RouterLink>
-      </li>
+      <component :is="suggestions" v-if="suggestions && entries.length" :entries="entries" @close="emit('close')" />
     </ul>
     <RouterLink class="ug-link ug-find__all" :to="destination" @click="emit('close')">{{ t(keyword ? 'unigift.store.seeResults' : 'unigift.all') }}<ArrowUpRight :size="17" /></RouterLink>
   </div>
@@ -107,21 +99,9 @@ watch([keyword, retry], ([q], _, cleanup) => {
 .ug-find label input[type=search] { background: transparent; border: 0; outline: 0; color: var(--ug-text); width: 0; flex: 1; height: 44px; }
 .ug-find .ug-button { padding-inline: 20px; }
 .ug-find__hint { margin: 24px 0 8px; color: var(--ug-muted); font-size: 13px; }
-.ug-find__image { display: grid; place-items: center; height: 42px; border-radius: 12px; overflow: hidden; background: var(--ug-bg); }
-.ug-find__image img { width: 100%; height: 100%; object-fit: contain; }
-.ug-suggestions a { display: grid; align-items: center; gap: 12px; grid-template-columns: 55px minmax(0, 1fr) auto 16px; padding: 10px 0; font-size: 14px; font-weight: 540; }
-.ug-suggestions a > svg { grid-column: 4; color: var(--ug-muted); }
-.ug-suggestions .ug-art { border-radius: 10px; }
-.ug-suggestions li + li { border-top: 1px solid var(--ug-line); }
-.ug-find__title { overflow-wrap: anywhere; }
-.ug-find__title small { display: block; font-size: 12px; font-weight: 430; color: var(--ug-muted); }
-.ug-suggestions strong { font-size: 14px; font-weight: 610; max-width: 9em; overflow-wrap: anywhere; }
-.ug-suggestions a:hover .ug-find__title { color: var(--ug-accent); }
 .ug-find__all, .ug-find__retry { font-size: 14px; min-height: 44px; }
 .ug-find__empty { display: grid; justify-items: center; gap: 12px; padding-block: 22px; color: var(--ug-muted); font-size: 14px; }
 @media (max-width:420px) {
-  .ug-suggestions a { gap: 7px; grid-template-columns: 44px minmax(0, 1fr) auto 14px; }
-  .ug-suggestions strong { font-size: 13px; max-width: 7em; }
   .ug-find .ug-button { padding-inline: 15px; }
 }
 </style>

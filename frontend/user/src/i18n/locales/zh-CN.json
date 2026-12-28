@@ -120,6 +120,8 @@
       "show": "显示内容",
       "hide": "隐藏内容",
       "private": "兑换码请勿转发，联系客服时请遮挡完整卡密。",
+      "showToCopy": "复制失败。请轻点「{show}」，再长按或选中兑换码手动复制。",
+      "manualCopy": "复制失败。请长按或选中兑换码手动复制。",
       "safe": "内容已隐藏",
       "qrError": "二维码暂时无法显示，请刷新支付状态或更换支付方式。",
       "missing": "请从订单详情进入付款页面。"
@@ -137,9 +139,38 @@
       "independent": "独立数字商品商店",
       "disclaimer": "Apple 及其标识为 Apple Inc. 的商标。本店与 Apple Inc. 无隶属关系。",
       "alerts": "我的到货提醒",
+      "offline": "已离线，联网后会自动检查库存。",
+      "checkFailed": "暂时无法检查库存，稍后会自动重试。",
+      "waiting": "等待到货",
+      "notListed": "暂未找到商品",
+      "arrivalCount": "已关注的 {count} 个面额到货了",
       "alertCount": "到货提醒，已关注 {count} 个面额",
       "removeAlert": "取消 {amount} 美元面额的提醒",
       "noAlerts": "已取消全部提醒。可在缺货商品页重新关注。"
+    },
+    "helpExtra": {
+      "regionQ": "如何确认 Apple 账户是美国区？",
+      "regionStart": "在 iPhone 上打开「设置」，轻点你的姓名。",
+      "regionAccount": "选择「媒体与购买项目」，再轻点「显示账户」。",
+      "regionCheck": "查看「国家或地区」。只有显示「美国」的账户才能使用美区卡。",
+      "delivery": "交付后，打开订单详情，轻点「{show}」查看兑换码。",
+      "redeemStart": "在 iPhone 上打开 App Store，轻点右上角头像，确认已登录美国区 Apple 账户。",
+      "redeemCode": "选择「兑换充值卡或代码」，再选「手动输入兑换码」。",
+      "redeemFinish": "输入订单中的兑换码，轻点「兑换」。请勿将兑换码发给他人。",
+      "copyEmail": "复制客服邮箱地址",
+      "emailCopied": "已复制邮箱地址",
+      "copyManually": "请手动复制邮箱地址"
+    },
+    "lookupExtra": {
+      "needEmail": "请输入下单时的邮箱",
+      "needKey": "请输入下单时设置的订单密码",
+      "showKey": "显示订单密码",
+      "hideKey": "隐藏订单密码",
+      "clearNumber": "清空订单号",
+      "allOrders": "不填订单号，查询全部订单",
+      "emptyHint": "请核对下单时的邮箱和订单密码。会员下单请查看会员订单。",
+      "results": "查询结果",
+      "more": "等 {count} 项"
     },
     "catalog": {
       "category": "商品分类",

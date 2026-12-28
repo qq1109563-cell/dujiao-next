@@ -11,7 +11,7 @@ import PaginationNav from '../../components/PaginationNav.vue'
 import ProductGrid from './components/ProductGrid.vue'
 import { useWatchedCatalog } from './useStockWatch'
 import { catalogPage } from './catalogPage'
-import { productKeyword } from './storefront'
+import { matchingFaces, productKeyword } from './storefront'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -20,21 +20,22 @@ const { getLocalizedText, siteCurrency } = useLocalized()
 const {
   products, loading, loadFailed, loadProducts, initialize, cleanup, currentPage, totalPages, changePage, total,
   categories, categoryMap, selectedCategory, selectCategory, searchQuery, clearSearch, onSearch,
-} = useProductList({ pageSize: 24, homeRouteName: 'products', searchTerm: productKeyword })
+} = useProductList({ pageSize: 24, homeRouteName: 'products', searchTerm: productKeyword, parallelCategories: true })
 useWatchedCatalog(products)
 const category = computed(() => selectedCategory.value ? categoryMap.value.get(selectedCategory.value) : null)
 const pageName = computed(() => getLocalizedText(category.value?.name) || t('unigift.all'))
 const unavailable = computed(() => route.name === 'category-products' && !categories.value.some(c => c.slug === route.params.slug))
 const inStock = computed(() => route.query.in_stock === '1')
 const narrowed = computed(() => Boolean(inStock.value || searchQuery.value.trim() || selectedCategory.value))
-const visible = computed(() => catalogPage(products.value, siteCurrency.value, inStock.value))
 const paged = computed(() => totalPages.value > 1)
+const matches = computed(() => paged.value ? products.value : matchingFaces(products.value, searchQuery.value, total.value))
+const visible = computed(() => catalogPage(matches.value, siteCurrency.value, inStock.value))
 const noStock = computed(() => inStock.value && products.value.length > 0 && !visible.value.length)
 const input = ref<HTMLInputElement>()
 const filters = ref<HTMLElement>()
 const counts = computed(() => {
   const key = inStock.value ? (paged.value ? 'pageFiltered' : 'filtered') : (paged.value ? 'pageCount' : 'count')
-  return t('unigift.catalog.' + key, { visible: visible.value.length, total: total.value })
+  return t('unigift.catalog.' + key, { visible: visible.value.length, total: paged.value ? total.value : matches.value.length })
 })
 
 function toggleStock() {
@@ -50,7 +51,8 @@ function reset() {
   delete query.page
   void router.replace({ name: 'products', query })
 }
-function clearInput() {
+function clearInput(event: KeyboardEvent | MouseEvent) {
+  if (event instanceof KeyboardEvent && event.isComposing) return
   clearSearch()
   input.value?.focus()
 }

@@ -6,6 +6,7 @@ import { debounceAsync } from '../utils/debounce'
 import { resetListScrollSignal, resolveListScrollSignal } from '../utils/listScrollSignal'
 
 export interface UseProductListOptions {
+  parallelCategories?: boolean
   searchTerm?: (keyword: string) => string
   pageSize?: number
   homeRouteName?: string
@@ -184,7 +185,17 @@ export function useProductList(options: UseProductListOptions = {}) {
     }
   }
 
-  const debouncedLoadProducts = debounceAsync(loadProducts, 300)
+  const scheduleProducts = debounceAsync(loadProducts, 300)
+  const debouncedLoadProducts = () => {
+    // A response for the previous query can arrive during the debounce delay.
+    // Invalidate it as soon as the new request is scheduled.
+    if (options.searchTerm) {
+      requestId++
+      loading.value = true
+      loadFailed.value = false
+    }
+    void scheduleProducts()
+  }
 
   const changePage = (page: number) => {
     if (page < 1 || page > totalPages.value) return
@@ -309,7 +320,12 @@ export function useProductList(options: UseProductListOptions = {}) {
   const initialize = async () => {
     const initialKeyword = readKeywordFromQuery()
     searchQuery.value = initialKeyword
-    await loadCategories()
+    const categoryRequest = loadCategories()
+    // Only a category URL needs the slug-to-ID mapping before its first product request.
+    if (!options.parallelCategories || route.name === categoryRouteName) await categoryRequest
+    else void categoryRequest.then(() => {
+      if (!disposed && route.name === categoryRouteName) syncSelectedCategoryFromRoute()
+    })
     if (disposed) return
     if (syncSelectedCategoryFromRoute()) {
       syncExpandedCategoryState()
@@ -333,7 +349,7 @@ export function useProductList(options: UseProductListOptions = {}) {
   const cleanup = () => {
     disposed = true
     requestId++
-    debouncedLoadProducts.cancel()
+    scheduleProducts.cancel()
   }
 
   return {

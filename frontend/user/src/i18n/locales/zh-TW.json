@@ -120,6 +120,8 @@
       "show": "顯示內容",
       "hide": "隱藏內容",
       "private": "兌換碼請勿轉傳，聯絡客服時請遮擋完整卡密。",
+      "showToCopy": "複製失敗。請點一下「{show}」，再長按或選取兌換碼手動複製。",
+      "manualCopy": "複製失敗。請長按或選取兌換碼手動複製。",
       "safe": "內容已隱藏",
       "qrError": "QR Code 暫時無法顯示，請重新整理付款狀態或更換付款方式。",
       "missing": "請從訂單詳情進入付款頁面。"
@@ -137,9 +139,38 @@
       "independent": "獨立數位商品商店",
       "disclaimer": "Apple 及其標誌為 Apple Inc. 的商標。本店與 Apple Inc. 無隸屬關係。",
       "alerts": "我的到貨提醒",
+      "offline": "已離線，恢復連線後會自動檢查庫存。",
+      "checkFailed": "暫時無法檢查庫存，稍後會自動重試。",
+      "waiting": "等待到貨",
+      "notListed": "暫時找不到商品",
+      "arrivalCount": "已追蹤的 {count} 種面額已到貨",
       "alertCount": "到貨提醒，已關注 {count} 個面額",
       "removeAlert": "取消 {amount} 美元面額的提醒",
       "noAlerts": "已取消所有提醒。可在缺貨商品頁重新關注。"
+    },
+    "helpExtra": {
+      "regionQ": "如何確認 Apple 帳號是美國區？",
+      "regionStart": "在 iPhone 上打開「設定」，點一下你的姓名。",
+      "regionAccount": "選擇「媒體與購買項目」，再點一下「檢視帳號」。",
+      "regionCheck": "查看「國家或地區」。只有顯示「美國」的帳號才能使用美區卡。",
+      "delivery": "交付後，打開訂單詳情，點一下「{show}」查看兌換碼。",
+      "redeemStart": "在 iPhone 上打開 App Store，點一下右上角的大頭照，確認已登入美國區 Apple 帳號。",
+      "redeemCode": "選擇「兌換禮品卡或代碼」，再選「手動輸入代碼」。",
+      "redeemFinish": "輸入訂單中的兌換碼，點一下「兌換」。請勿將兌換碼傳給他人。",
+      "copyEmail": "複製客服信箱地址",
+      "emailCopied": "已複製信箱地址",
+      "copyManually": "請手動複製信箱地址"
+    },
+    "lookupExtra": {
+      "needEmail": "請輸入下單時的電子郵件地址",
+      "needKey": "請輸入下單時設定的訂單密碼",
+      "showKey": "顯示訂單密碼",
+      "hideKey": "隱藏訂單密碼",
+      "clearNumber": "清除訂單編號",
+      "allOrders": "不填訂單編號，查詢全部訂單",
+      "emptyHint": "請核對下單時的電子郵件地址與訂單密碼。會員下單請查看會員訂單。",
+      "results": "查詢結果",
+      "more": "等 {count} 項"
     },
     "catalog": {
       "category": "商品分類",

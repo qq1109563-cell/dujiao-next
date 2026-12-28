@@ -49,6 +49,11 @@ const shouldWarmupRoutes = () => {
         return false
     }
 
+    if (getActiveTemplate() === 'unigift' && (document.hidden || !navigator.onLine ||
+        !['home', 'products', 'category-products', 'product-detail'].includes(String(router.currentRoute.value.name)))) {
+        return false
+    }
+
     return connection?.effectiveType !== 'slow-2g' && connection?.effectiveType !== '2g'
 }
 
@@ -67,7 +72,7 @@ const scheduleIdleTask = (task: () => void) => {
 
 const runRouteWarmupQueue = (loaders: RouteComponentLoader[]) => {
     const nextLoader = loaders.shift()
-    if (!nextLoader || typeof window === 'undefined') {
+    if (!nextLoader || !shouldWarmupRoutes()) {
         return
     }
 

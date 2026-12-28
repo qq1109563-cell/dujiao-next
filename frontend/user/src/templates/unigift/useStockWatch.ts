@@ -11,6 +11,11 @@ export const useStockWatch = defineStore('unigift-watch', () => {
   const watched = ref<string[]>([])
   const sessionOnly = ref(false)
   const latest = shallowRef<Product[]>([])
+  const status = ref<'idle' | 'checking' | 'ready' | 'failed' | 'offline'>('idle')
+  const retries = ref(0)
+  function retry() {
+    if (status.value === 'failed') retries.value++
+  }
   const arrivals = computed(() => findRestocked(latest.value, watched.value, app.config?.currency || 'CNY'))
   function restore() {
     if (sessionOnly.value) return
@@ -25,7 +30,7 @@ export const useStockWatch = defineStore('unigift-watch', () => {
       sessionOnly.value = false
     } catch { sessionOnly.value = true }
   }
-  return { watched, sessionOnly, arrivals, latest, restore, toggle }
+  return { watched, sessionOnly, arrivals, latest, status, retries, retry, restore, toggle }
 })
 
 export function useWatchedCatalog(items: Ref<Product[]>) {
@@ -55,18 +60,24 @@ export function useStockChecks() {
     window.removeEventListener('offline', visibility)
     window.removeEventListener('storage', sync)
   })
-  watch(() => active.value && store.watched.length > 0, (enabled, _, cleanup) => {
+  watch([active, () => store.watched.length > 0, () => store.retries], ([visible, subscribed], _, cleanup) => {
     store.latest = []
-    if (!enabled) return
+    store.status = subscribed && !navigator.onLine ? 'offline' : 'idle'
+    if (!visible || !subscribed) return
     let disposed = false
     let timer: number | undefined
     cleanup(() => { disposed = true; window.clearTimeout(timer) })
     async function check() {
+      store.status = 'checking'
       try {
         const items = await loadAppleFamily()
-        if (!disposed) store.latest = items
+        if (disposed) return
+        store.latest = items
+        store.status = 'ready'
       } catch {
-        if (!disposed) store.latest = []
+        if (disposed) return
+        store.latest = []
+        store.status = 'failed'
       } finally {
         if (!disposed) timer = window.setTimeout(check, WATCH_INTERVAL)
       }

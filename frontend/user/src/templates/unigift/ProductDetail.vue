@@ -1,8 +1,10 @@
 <template>
   <div class="ug-detail ug-wrap" :aria-busy="loading">
     <div class="ug-detail__toolbar">
-      <RouterLink :to="backToListTo" class="ug-detail__back">
-        <ChevronLeft :size="16" aria-hidden="true" />{{ t('productDetail.backToProducts') }}
+      <RouterLink v-slot="{ href, navigate }" :to="backToListTo" custom>
+        <a :href="href" class="ug-detail__back" @click="returnToList($event, navigate)">
+          <ChevronLeft :size="16" aria-hidden="true" />{{ t('productDetail.backToProducts') }}
+        </a>
       </RouterLink>
       <button v-if="!loading && shareUrl" ref="shareButton" type="button" class="ug-detail__share"
         :aria-busy="copying" @click="copyProductLink">
@@ -52,13 +54,16 @@
           <p v-else-if="description" class="ug-detail__description">{{ description }}</p>
           <div v-if="face !== null" ref="faceChoices" class="ug-detail__choices" tabindex="-1">
             <div class="ug-detail__line">
-              <h2 v-if="showPicker">{{ t('unigift.detail.faceLabel') }}</h2>
+              <h2 v-if="showPicker || loadingFamily">{{ t('unigift.detail.faceLabel') }}</h2>
               <span v-if="showPicker && readyFaces.length && readyFaces.length < family.length" class="ug-detail__face ug-detail__in-stock">
                 {{ t(available ? 'unigift.detailExtra.readyFaces' : 'unigift.detailExtra.otherFaces', { count: readyFaces.length }) }}
               </span>
-              <span v-else class="ug-detail__face">{{ showPicker ? t('unigift.usd') : t('unigift.detail.faceValue', { amount: face }) }}</span>
+              <span v-else class="ug-detail__face">{{ showPicker || loadingFamily ? t('unigift.usd') : t('unigift.detail.faceValue', { amount: face }) }}</span>
             </div>
             <FacePicker v-if="showPicker" :products="family" :selected="product.slug" @select="chooseFace" />
+            <div v-else-if="loadingFamily" class="ug-detail__loading-faces" aria-hidden="true">
+              <i v-for="n in 5" :key="n" class="theme-skeleton" />
+            </div>
           </div>
           <fieldset v-if="activeSkus.length > 1" class="ug-detail__options">
             <legend>{{ t('unigift.detail.variant') }}</legend>
@@ -218,6 +223,7 @@ const face = computed(() => product.value ? appleFace(product.value) : null)
 const support = computed(() => supportLink(appStore.config))
 const failedImages = ref(new Set<string>())
 const family = shallowRef<Product[]>([])
+const loadingFamily = ref(false)
 const stock = useWatchedCatalog(family)
 // List results do not carry all the detail fields. Re-fetch the current offer
 // when its availability changes, without replaying a one-shot buy link.
@@ -318,6 +324,8 @@ const hasAlternative = computed(() => showPicker.value && !!alternative.value)
 
 // Fetch the denomination list in parallel with the detail. A catalog outage must not break a valid product URL.
 watch(() => appleFace({ slug: String(route.params.slug || '') }) !== null, async (isApple, _, onCleanup) => {
+  family.value = []
+  loadingFamily.value = isApple
   if (!isApple) return
   let current = true
   onCleanup(() => { current = false })
@@ -326,12 +334,27 @@ watch(() => appleFace({ slug: String(route.params.slug || '') }) !== null, async
     if (current) family.value = items
   } catch {
     if (current) family.value = []
+  } finally {
+    if (current) loadingFamily.value = false
   }
 }, { immediate: true })
 
+function returnToList(event: MouseEvent, navigate: (event: MouseEvent) => unknown) {
+  // Only go back to the known list entry. Direct links and new tabs use the normal href.
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.defaultPrevented) return
+  const back = window.history.state?.back
+  if (typeof back === 'string' && back === backToListTo.value && back.startsWith('/') && !back.startsWith('//')) {
+    event.preventDefault()
+    router.back()
+  } else {
+    void navigate(event)
+  }
+}
+
 function chooseFace(item: Product) {
   if (item.slug !== product.value?.slug) {
-    void router.push({ name: 'product-detail', params: { slug: item.slug } })
+    // Changing the denomination is still one visit to this product family.
+    void router.replace({ name: 'product-detail', params: { slug: item.slug } })
   }
 }
 

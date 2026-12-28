@@ -95,6 +95,8 @@
 .ug-detail__region svg, .ug-detail__facts svg, .ug-detail__help summary svg { flex: none; }
 .ug-detail__choices, .ug-detail__options { margin-top: 29px; min-width: 0; }
 .ug-detail__choices { scroll-margin-top: 86px; }
+.ug-detail__loading-faces { display: flex; gap: clamp(6px, .8vw, 10px); }
+.ug-detail__loading-faces i { flex: 1; height: clamp(46px, 4.1vw, 55px); border-radius: 14px; }
 .ug-detail__choices h2, .ug-detail__quantity label, .ug-detail__options legend {
   font-size: 16px;
   font-weight: 600;

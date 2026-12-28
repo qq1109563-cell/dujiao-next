@@ -22,6 +22,8 @@
   --ui-accent-soft: #edeaf5;
   --ui-price-primary: var(--ug-text);
   --ui-success: #14734d;
+  --ui-info: var(--ug-accent);
+  --ui-info-soft: #f0ebfd;
   --ui-warning: #8e520c;
   --ui-danger: #b32e24;
   --ui-shadow-soft: 0 6px 30px #17152c06;
@@ -39,6 +41,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ug-main { flex: 1; min-width: 0; }
+/* Keep the footer below the fold while the route or its skeleton is mounting. */
+.ug-main:empty, .ug-route-home .ug-main, .ug-route-product-detail .ug-main {
+  min-height: calc(100svh - var(--ug-header));
+}
 body:has(.unigift) > .fixed:has(> .toast-item) {
   top: calc(72px + env(safe-area-inset-top, 0px));
   bottom: auto;

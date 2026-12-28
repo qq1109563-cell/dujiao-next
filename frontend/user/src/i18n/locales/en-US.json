@@ -120,6 +120,8 @@
       "show": "Show content",
       "hide": "Hide content",
       "private": "Keep your code private. Cover it before sharing screenshots with support.",
+      "showToCopy": "Copy failed. Select “{show}”, then press and hold or select the code to copy it manually.",
+      "manualCopy": "Copy failed. Press and hold or select the code to copy it manually.",
       "safe": "Content hidden",
       "qrError": "QR code unavailable. Refresh the payment status or change payment method.",
       "missing": "Open this payment page from an order."
@@ -137,9 +139,38 @@
       "independent": "Independent digital store",
       "disclaimer": "Apple and its logo are trademarks of Apple Inc. This store is not affiliated with Apple Inc.",
       "alerts": "Restock alerts",
+      "offline": "Offline. Stock checks will resume when you reconnect.",
+      "checkFailed": "Unable to check stock. We’ll try again shortly.",
+      "waiting": "Waiting for stock",
+      "notListed": "Product unavailable",
+      "arrivalCount": "{count} watched amounts are back in stock",
       "alertCount": "Restock alerts for {count} values",
       "removeAlert": "Stop watching US${amount}",
       "noAlerts": "All alerts removed. You can watch a sold-out item on its product page."
+    },
+    "helpExtra": {
+      "regionQ": "Can I use a US Apple Gift Card with my account?",
+      "regionStart": "Open Settings on your iPhone and tap your name.",
+      "regionAccount": "Tap Media & Purchases, then View Account.",
+      "regionCheck": "Check Country/Region. A US card requires an account set to the United States.",
+      "delivery": "After delivery, open your order and tap “{show}” to see your code.",
+      "redeemStart": "Open the App Store on your iPhone and tap your picture. Check that you’re signed in with a US Apple Account.",
+      "redeemCode": "Tap Redeem Gift Card or Code, then Enter Code Manually.",
+      "redeemFinish": "Enter the code from your order and tap Redeem. Keep your code private.",
+      "copyEmail": "Copy support email address",
+      "emailCopied": "Email address copied",
+      "copyManually": "Copy the email address manually"
+    },
+    "lookupExtra": {
+      "needEmail": "Enter the email you used at checkout.",
+      "needKey": "Enter the order password you set at checkout.",
+      "showKey": "Show order password",
+      "hideKey": "Hide order password",
+      "clearNumber": "Clear order number",
+      "allOrders": "Search without an order number",
+      "emptyHint": "Check the email and order password you used at checkout. If you were signed in, check your member orders.",
+      "results": "Search results",
+      "more": "({count} items)"
     },
     "catalog": {
       "category": "Product categories",

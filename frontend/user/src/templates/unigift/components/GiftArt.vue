@@ -3,22 +3,26 @@ import { computed, ref, watch } from 'vue'
 import { Gift } from 'lucide-vue-next'
 import { getFirstImageUrl } from '../../../utils/image'
 import { appleFace, type Product } from '../catalog'
-import geode from '../art/geode.webp'
-import melted from '../art/melted.webp'
-import lofi from '../art/lofi.webp'
-import convo from '../art/convo.webp'
-import fogcamo from '../art/fogcamo.webp'
 
 const props = defineProps<{ product: Product; face?: number | null; stacked?: boolean; compact?: boolean }>()
 const face = computed(() => props.face ?? appleFace(props.product))
 // Apple Gift Card e-mail designs, from https://www.apple.com/shop/buy-giftcard/giftcard
 // The catalog image still takes precedence if the merchant replaces the shared original.
-const designs: Record<number, string> = { 50: geode, 100: melted, 200: fogcamo, 500: convo, 1000: lofi }
+const designs: Record<number, string> = { 50: 'geode', 100: 'melted', 200: 'fogcamo', 500: 'convo', 1000: 'lofi' }
+const assets = import.meta.glob<string>('../art/**/*.webp', { eager: true, query: '?url', import: 'default' })
+const sizes = computed(() => props.compact ? '(max-width: 640px) 14vw, 88px'
+  : props.stacked ? '(max-width: 480px) 25vw, (max-width: 760px) 114px, min(12vw, 150px)'
+    : '(max-width: 880px) 28vw, min(15vw, 185px)')
 const source = computed(() => getFirstImageUrl(props.product.images))
 const custom = computed(() => source.value && !source.value.endsWith('/store/apple-gift-card.png'))
 const failed = ref(false)
 watch(source, () => { failed.value = false })
-const art = computed(() => designs[face.value ?? 0] ?? geode)
+const art = computed(() => {
+  const name = (designs[face.value ?? 0] ?? 'geode') + '.webp'
+  const full = assets['../art/' + name]
+  const sources = [176, 336].map(w => assets['../art/' + w + '/' + name] + ' ' + w + 'w')
+  return { full, srcset: [...sources, full + ' 600w'].join(', ') }
+})
 </script>
 
 <template>
@@ -26,7 +30,7 @@ const art = computed(() => designs[face.value ?? 0] ?? geode)
     <div :key="product.slug" class="ug-sheet ug-sheet--front">
       <img v-if="custom && !failed" :src="source" alt="" class="ug-art__custom" @error="failed = true" />
       <template v-else-if="face">
-        <img :src="art" alt="" width="600" height="600" :loading="compact ? 'lazy' : 'eager'" :fetchpriority="compact ? 'auto' : 'high'" />
+        <img :sizes="sizes" :srcset="art.srcset" :src="art.full" alt="" width="600" height="600" :loading="compact ? 'lazy' : 'eager'" :fetchpriority="compact ? 'low' : 'high'" />
         <span v-if="!compact" class="ug-art__amount">${{ face }}</span>
       </template>
       <Gift v-else :size="32" />
