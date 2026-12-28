@@ -143,6 +143,12 @@ func (h *Handler) GetConfig(c *gin.Context) {
 
 	var cached map[string]interface{}
 	if hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached); err == nil && hit {
+		// 主站各域名共用配置缓存，响应中的域名取自本次解析出的租户。
+		if tenant.IsMain && tenant.ResellerID == nil {
+			if site, ok := cached["tenant"].(map[string]interface{}); ok && site["mode"] == "main" {
+				site["host"] = tenant.Host
+			}
+		}
 		cached["server_time"] = time.Now().UnixMilli()
 		cached["app_version"] = version.Version
 		response.Success(c, cached)
