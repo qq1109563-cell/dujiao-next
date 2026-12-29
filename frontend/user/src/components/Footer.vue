@@ -133,7 +133,6 @@ import { useFooterConfig } from '../composables/useFooterConfig'
 
 const { t } = useI18n()
 const {
-  config,
   contact,
   currentYear,
   brandSiteName,
@@ -144,3 +143,5 @@ const {
   footerLinks,
 } = useFooterConfig()
 </script>
+
+
