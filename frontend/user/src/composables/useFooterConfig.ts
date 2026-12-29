@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/app'
 import { useNavConfig } from './useNavConfig'
 import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
+import { safeLink } from '../utils/safeLink.ts'
 
 /**
  * 站点页脚与品牌共享配置（classic Footer 与 atelier Layout 共用）。
@@ -63,7 +64,16 @@ export const useFooterConfig = (options: UseFooterConfigOptions = {}) => {
     return ''
   })
 
-  const contact = computed(() => config.value?.contact as FooterContact | undefined)
+  const contact = computed<FooterContact | undefined>(() => {
+    const raw = config.value?.contact as FooterContact | undefined
+    if (!raw) return undefined
+    return {
+      telegram: safeLink(raw.telegram),
+      whatsapp: safeLink(raw.whatsapp),
+      email: typeof raw.email === 'string' && safeLink('mailto:' + raw.email) ? raw.email.trim() : '',
+      support_url: safeLink(raw.support_url),
+    }
+  })
 
   const hasContact = computed(() => Boolean(
     contact.value?.telegram || contact.value?.whatsapp || contact.value?.email || contact.value?.support_url
@@ -94,9 +104,9 @@ export const useFooterConfig = (options: UseFooterConfigOptions = {}) => {
         name: typeof item?.name === 'string'
           ? item.name.trim()
           : getLocalizedText(item?.name as Record<string, string>, appStore.locale),
-        url: String(item?.url || '').trim(),
+        url: safeLink(item?.url),
       }))
-      .filter((item) => item.name)
+      .filter((item) => item.name && item.url)
   })
 
   return {

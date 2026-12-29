@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { bannerAPI } from '../api'
 import { getImageUrl } from '../utils/image'
 import { useLocalized } from './useProduct'
+import { safeHttpLink } from '../utils/safeLink.ts'
+import { normalizeInternalRedirect } from '../utils/navigation.ts'
 
 export function useBannerCarousel() {
   const router = useRouter()
@@ -104,7 +106,9 @@ export function useBannerCarousel() {
   const heroLink = computed(() => {
     const banner = heroBanner.value
     if (!banner || banner.link_type === 'none') return ''
-    return banner.link_value || ''
+    const raw = typeof banner.link_value === 'string' ? banner.link_value.trim() : ''
+    if (String(banner.link_type || '').toLowerCase() === 'external') return safeHttpLink(raw)
+    return normalizeInternalRedirect(raw, '')
   })
 
   const hasHeroLink = computed(() => heroLink.value.trim().length > 0)

@@ -420,8 +420,8 @@
             <a
               v-for="link in footerLinks"
               :key="link.name"
-              :href="link.url || 'javascript:void(0)'"
-              :target="link.url ? '_blank' : undefined"
+              :href="link.url"
+              target="_blank"
               rel="noopener noreferrer"
               class="transition-colors hover:text-foreground"
             >

@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useUserAuthStore } from '../stores/userAuth'
 import { userProfileAPI } from '../api'
+import { normalizeInternalRedirect } from '../utils/navigation.ts'
 
 /**
  * Telegram OIDC 回调页共享逻辑（classic + vault 双模板共用）。
@@ -28,7 +29,7 @@ export function useTelegramCallback() {
       await router.replace({ path: '/auth/login', query })
       return
     }
-    await router.replace(savedRedirect || '/me/orders')
+    await router.replace(normalizeInternalRedirect(savedRedirect))
   }
 
   const cancelInvite = () => router.replace('/auth/login')
@@ -38,7 +39,7 @@ export function useTelegramCallback() {
     const state = String(route.query.state || '')
     const oauthErr = String(route.query.error || '')
     const intent = sessionStorage.getItem('tg_oidc_intent') || 'login'
-    savedRedirect = sessionStorage.getItem('tg_oidc_redirect') || ''
+    savedRedirect = normalizeInternalRedirect(sessionStorage.getItem('tg_oidc_redirect'), '')
     sessionStorage.removeItem('tg_oidc_intent')
     sessionStorage.removeItem('tg_oidc_redirect')
 

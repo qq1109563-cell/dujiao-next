@@ -120,7 +120,7 @@
           <h4 class="mb-3 text-sm font-bold">{{ t('vault.footer.legal') }}</h4>
           <RouterLink to="/terms" class="flex items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary">{{ t('footer.terms') }}</RouterLink>
           <RouterLink to="/privacy" class="flex items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary">{{ t('footer.privacy') }}</RouterLink>
-          <a v-for="link in footerLinks" :key="link.name" :href="link.url || 'javascript:void(0)'" :target="link.url ? '_blank' : undefined" rel="noopener noreferrer" class="flex items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary">{{ link.name }}</a>
+          <a v-for="link in footerLinks" :key="link.name" :href="link.url" target="_blank" rel="noopener noreferrer" class="flex items-center gap-[7px] py-[5px] text-[14.5px] text-muted-foreground hover:text-primary">{{ link.name }}</a>
         </div>
       </div>
       <div class="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-3.5 border-t px-6 pb-[30px] pt-[18px] text-[13.5px] text-muted-foreground">
@@ -151,6 +151,7 @@ import { useNavConfig, type NavItem } from '../../../composables/useNavConfig'
 import { useTheme } from '../../../utils/theme'
 import { getImageUrl } from '../../../utils/image'
 import { getLocalizedText } from '../../../utils/resellerSiteConfig'
+import { safeLink } from '../../../utils/safeLink.ts'
 // 本地自托管字体（替代 Google Fonts CDN），仅 vault 模板加载
 import '@fontsource/rubik/latin-400.css'
 import '@fontsource/rubik/latin-500.css'
@@ -210,12 +211,21 @@ const footerLinks = computed(() => {
   return links
     .map((item: { name?: unknown; url?: unknown }) => ({
       name: typeof item?.name === 'string' ? item.name.trim() : getLocalizedText(item?.name as Record<string, string>, appStore.locale),
-      url: String(item?.url || '').trim(),
+      url: safeLink(item?.url),
     }))
-    .filter((item) => item.name)
+    .filter((item) => item.name && item.url)
 })
 
-const contact = computed(() => appStore.config?.contact as { telegram?: string; whatsapp?: string; email?: string; support_url?: string } | undefined)
+const contact = computed(() => {
+  const raw = appStore.config?.contact as { telegram?: string; whatsapp?: string; email?: string; support_url?: string } | undefined
+  if (!raw) return undefined
+  return {
+    telegram: safeLink(raw.telegram),
+    whatsapp: safeLink(raw.whatsapp),
+    email: typeof raw.email === 'string' && safeLink('mailto:' + raw.email) ? raw.email.trim() : '',
+    support_url: safeLink(raw.support_url),
+  }
+})
 
 const cartCount = computed(() => cartStore.totalItems)
 

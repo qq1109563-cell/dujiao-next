@@ -1,3 +1,5 @@
+import { normalizeInternalRedirect } from './navigation.ts'
+
 export const GOOGLE_REDIRECT_API_PATHS = {
   credentialCallback: '/auth/google/redirect/callback',
   loginIntent: '/auth/google/redirect/intent',
@@ -64,11 +66,7 @@ export const normalizeGoogleRedirectReturnPath = (
   value: unknown,
   fallback = DEFAULT_LOGIN_RETURN_PATH,
 ): string => {
-  const path = typeof value === 'string' ? value.trim() : ''
-  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-    return fallback
-  }
-  return path
+  return normalizeInternalRedirect(value, fallback)
 }
 
 export const createGoogleRedirectIntent = (

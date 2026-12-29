@@ -7,6 +7,7 @@ import {
 } from 'lucide-vue-next'
 import { useAppStore } from '../stores/app'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
+import { safeLink } from '../utils/safeLink.ts'
 
 /**
  * 站点导航配置（后台「设置 → 导航」写入的 nav_config）。
@@ -113,7 +114,7 @@ export const useNavConfig = () => {
                 return {
                     key: `custom-${item.id ?? index}`,
                     // 站内路径缺前导斜杠会被 router 当相对路径解析，这里补齐
-                    path: external || url.startsWith('/') ? url : `/${url}`,
+                    path: external ? safeLink(url) : (url.startsWith('/') ? url : '/' + url),
                     label: getLocalizedText(item.title || item.name, locale.value),
                     icon: presetIcons[String(item.icon)] || Link2,
                     type: external ? ('link' as const) : ('route' as const),

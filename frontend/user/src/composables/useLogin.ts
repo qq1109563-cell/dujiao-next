@@ -24,6 +24,7 @@ import {
 import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import { useFormValidation } from './useFormValidation'
+import { normalizeInternalRedirect } from '../utils/navigation.ts'
 
 /**
  * 用户登录页共享逻辑（classic + vault 双模板共用）。
@@ -145,7 +146,7 @@ export function useLogin() {
   }
 
   const redirectAfterLogin = () => {
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/me/orders'
+    const redirect = normalizeInternalRedirect(route.query.redirect)
     return router.push(redirect)
   }
 
@@ -387,7 +388,7 @@ export function useLogin() {
     error.value = ''
     try {
       sessionStorage.removeItem('tg_oidc_intent')
-      const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+      const redirect = normalizeInternalRedirect(route.query.redirect, '')
       if (redirect) {
         sessionStorage.setItem('tg_oidc_redirect', redirect)
       } else {

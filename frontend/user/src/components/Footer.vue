@@ -52,7 +52,7 @@
         <div>
           <h4 class="text-foreground font-bold mb-6">{{ t('footer.contact') }}</h4>
           <div class="space-y-4">
-            <a v-if="config?.contact?.telegram" :href="config.contact.telegram" target="_blank"
+            <a v-if="contact?.telegram" :href="contact.telegram" target="_blank"
               rel="noopener noreferrer"
               class="flex items-center gap-3 rounded-2xl bg-secondary/60 p-3 text-sm transition-colors hover:bg-secondary hover:text-foreground">
               <svg class="w-5 h-5 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
@@ -61,7 +61,7 @@
               </svg>
               <span>Telegram</span>
             </a>
-            <a v-if="config?.contact?.whatsapp" :href="config.contact.whatsapp" target="_blank"
+            <a v-if="contact?.whatsapp" :href="contact.whatsapp" target="_blank"
               rel="noopener noreferrer"
               class="flex items-center gap-3 rounded-2xl bg-secondary/60 p-3 text-sm transition-colors hover:bg-secondary hover:text-foreground">
               <svg class="w-5 h-5 text-green-400" fill="currentColor" viewBox="0 0 24 24">
@@ -70,13 +70,13 @@
               </svg>
               <span>WhatsApp</span>
             </a>
-            <a v-if="config?.contact?.email" :href="`mailto:${config.contact.email}`"
+            <a v-if="contact?.email" :href="`mailto:${contact.email}`"
               class="flex items-center gap-3 rounded-2xl bg-secondary/60 p-3 text-sm transition-colors hover:bg-secondary hover:text-foreground">
               <Mail class="w-5 h-5 text-amber-400" />
               <span>{{ t('footer.email') }}</span>
             </a>
-            <a v-if="config?.contact?.support_url" :href="config.contact.support_url"
-              :target="config.contact.support_url.startsWith('https://') ? '_blank' : undefined" rel="noopener noreferrer"
+            <a v-if="contact?.support_url" :href="contact.support_url"
+              :target="contact.support_url.startsWith('https://') ? '_blank' : undefined" rel="noopener noreferrer"
               class="flex items-center gap-3 rounded-2xl bg-secondary/60 p-3 text-sm transition-colors hover:bg-secondary hover:text-foreground">
               <Headphones class="w-5 h-5 text-violet-400" />
               <span>{{ t('footer.supportUrl') }}</span>
@@ -114,8 +114,8 @@
             <a
               v-for="link in footerLinks"
               :key="link.name"
-              :href="link.url || 'javascript:void(0)'"
-              :target="link.url ? '_blank' : undefined"
+              :href="link.url"
+              target="_blank"
               rel="noopener noreferrer"
               class="hover:text-gray-900 dark:hover:text-gray-400"
             >{{ link.name }}</a>
@@ -134,6 +134,7 @@ import { useFooterConfig } from '../composables/useFooterConfig'
 const { t } = useI18n()
 const {
   config,
+  contact,
   currentYear,
   brandSiteName,
   brandInitial,
