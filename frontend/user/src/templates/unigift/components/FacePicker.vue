@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useLocalized } from '../../../composables/useProduct'
 import { appleFace, offerState, type Product } from '../catalog'
 
-const props = defineProps<{ products: Product[]; selected: string }>()
+const props = defineProps<{ products: Product[]; selected: string; emphasizeAvailability?: boolean }>()
 const emit = defineEmits<{ select: [product: Product] }>()
 const { t } = useI18n()
 const { siteCurrency } = useLocalized()
@@ -50,7 +50,7 @@ function focusChoice(event: KeyboardEvent, index: number) {
 <template>
   <div ref="group" role="group" :aria-label="t('unigift.detail.faceLabel')" class="ug-faces">
     <button v-for="(item, i) in products" :key="item.slug" type="button" :aria-pressed="item.slug === selected"
-      :class="{ 'ug-faces__unavailable': mixed && states[i] !== 'ready' }"
+      :class="{ 'ug-faces__unavailable': (props.emphasizeAvailability || mixed) && states[i] !== 'ready' }"
       :title="t(stateLabel[states[i]!])"
       :aria-label="t('unigift.detail.faceValue', { amount: appleFace(item) }) + ' · ' + t(stateLabel[states[i]!])"
       @keydown="focusChoice($event, i)" @click="emit('select', item)">

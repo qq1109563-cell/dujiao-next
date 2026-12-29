@@ -25,7 +25,10 @@
 .ug-collections a:first-child { color: white; background: var(--ug-text); }
 .ug-collections a span { max-width: min(21em, 68vw); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .ug-collections a:focus-visible { outline-offset: -3px; }
-.ug-hero, .ug-skeleton-hero { background: linear-gradient(180deg, var(--ug-surface) 80%, #fcfcfd); overflow: clip; }
+.ug-hero, .ug-skeleton-hero { background: linear-gradient(180deg, var(--ug-surface) 80%, #fcfcfd); overflow: hidden; }
+@supports (overflow: clip) {
+  .ug-hero, .ug-skeleton-hero { overflow: clip; }
+}
 .ug-hero__inside { grid-template-rows: auto auto; }
 .ug-headline { grid-column: 1; align-self: end; }
 .ug-markets { display: flex; align-items: center; gap: 7px; color: #515159; font-size: 14px; font-weight: 540; }
@@ -96,9 +99,9 @@
   .ug-selector__label { margin-bottom: 10px; }
   .ug-selector__label h2 { font-size: 16px; }
   .ug-result { margin-block: 10px; min-height: 32px; }
-  .ug-next { flex-wrap: nowrap; gap: 18px; }
-  .ug-next .ug-button { flex: 1; min-width: auto; min-height: 48px; font-size: 15px; padding-inline: 14px; }
-  .ug-subaction { flex: none; font-size: 14px; }
+  .ug-next { flex-wrap: wrap; gap: 7px 18px; }
+  .ug-next .ug-button { flex: 1 1 100%; min-width: auto; min-height: 48px; font-size: 15px; padding-inline: 14px; }
+  .ug-next .ug-subaction { flex: 0 1 auto; min-width: 0; font-size: 14px; }
   .ug-guide { padding-block: 10px; grid-template-columns: 1fr; }
   .ug-guide a { padding: 16px 0; gap: 16px; }
   .ug-guide a + a { border-left: 0; border-top: 1px solid #e3e3e8; }

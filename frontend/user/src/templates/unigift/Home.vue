@@ -143,12 +143,6 @@ usePageSeo({
       <RouterLink class="ug-link" to="/guest/orders">{{ t('navbar.guestOrders') }}</RouterLink>
     </div>
     <template v-else>
-      <nav v-if="collections.length > 1" class="ug-wrap ug-collections" :aria-label="t('unigift.catalog.category')">
-        <RouterLink to="/products"><LayoutGrid :size="16" />{{ t('unigift.all') }}</RouterLink>
-        <RouterLink v-for="c in collections" :key="c.id" :to="{ name: 'category-products', params: { slug: c.slug } }">
-          <span>{{ getLocalizedText(c.name) }}</span>
-        </RouterLink>
-      </nav>
       <section v-if="current" class="ug-hero" aria-labelledby="ug-headline">
         <div class="ug-wrap ug-hero__inside">
           <div class="ug-headline">
@@ -161,19 +155,20 @@ usePageSeo({
             <div class="ug-selector__label">
               <h2>{{ t('unigift.face') }}</h2><span>{{ t('unigift.usd') }}</span>
             </div>
-            <FacePicker :products="family" :selected="current.slug" @select="selectFace" />
+            <FacePicker :products="family" :selected="current.slug" :emphasize-availability="true" @select="selectFace" />
             <div class="ug-result" aria-live="polite" aria-atomic="true">
               <span class="sr-only">{{ t('unigift.amount', { n: appleFace(current) }) }}</span>
               <div v-if="!pending(current)" class="ug-sale">{{ t('unigift.price') }} <strong>{{ price(current) }}</strong></div>
               <span class="ug-availability" :class="{ 'ug-instock': !pending(current) && !isSoldOut(current) }">{{ t(status(current)) }}</span>
-              <StockWatch v-if="pending(current) || isSoldOut(current)" :slug="current.slug" />
+              <StockWatch v-if="pending(current) || isSoldOut(current)" :slug="current.slug" :prominent="true" />
             </div>
             <div class="ug-next">
               <button v-if="quick" type="button" class="ug-button ug-instant" :disabled="opening" :aria-busy="opening"
                 :aria-label="t('unigift.shopV3.quickLabel', { amount: appleFace(current) })" @click="openCheckout">
                 {{ t(opening ? 'common.loading' : 'unigift.shopV3.buyOne') }}
               </button>
-              <RouterLink :class="quick ? 'ug-subaction' : 'ug-button'" :to="{ name: 'product-detail', params: { slug: current.slug } }">
+              <RouterLink :class="quick || pending(current) || isSoldOut(current) ? 'ug-subaction' : 'ug-button'"
+                :to="{ name: 'product-detail', params: { slug: current.slug } }">
                 {{ t(quick || pending(current) || isSoldOut(current) ? 'unigift.details' : 'unigift.choose') }}
                 <ChevronRight v-if="quick" :size="16" aria-hidden="true" />
               </RouterLink>
@@ -182,6 +177,12 @@ usePageSeo({
           </div>
         </div>
       </section>
+      <nav v-if="collections.length > 1" class="ug-wrap ug-collections" :aria-label="t('unigift.catalog.category')">
+        <RouterLink to="/products"><LayoutGrid :size="16" />{{ t('unigift.all') }}</RouterLink>
+        <RouterLink v-for="c in collections" :key="c.id" :to="{ name: 'category-products', params: { slug: c.slug } }">
+          <span>{{ getLocalizedText(c.name) }}</span>
+        </RouterLink>
+      </nav>
       <StoreNews />
       <div class="ug-wrap">
         <section v-if="others.length || total > products.length" class="ug-more">

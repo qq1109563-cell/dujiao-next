@@ -56,3 +56,12 @@ test('the home page and alternatives consider actual SKU stock, hidden quantitie
   assert.equal(state({ stock_status: 'low_stock', stock_quantity_hidden: true }), 'ready')
   assert.equal(state({ stock_status: 'out_of_stock', stock_quantity_hidden: true }), 'out')
 })
+
+test('home fallback keeps a selected card when every visible amount is unavailable', () => {
+  const pending = { ...apple(50, true), price_amount: '50' }
+  const soldOut = apple(100)
+  const cards = [pending, soldOut]
+  assert.equal(offerState(pending, 'CNY'), 'pending')
+  assert.equal(offerState(soldOut, 'CNY'), 'out')
+  assert.equal(chooseFace(cards, '', 'CNY'), pending)
+})

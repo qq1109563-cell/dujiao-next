@@ -17,6 +17,8 @@ interface Banner {
   link_type?: string
   link_value?: string
   open_in_new_tab?: boolean
+  width?: number
+  height?: number
 }
 const AnnouncementModal = defineAsyncComponent(() => import('../../../components/AnnouncementModal.vue'))
 const { t } = useI18n()
@@ -54,7 +56,8 @@ onMounted(async () => {
       :rel="link ? 'noopener noreferrer' : undefined" :aria-label="link && !title ? t('common.learnMore') : undefined">
       <picture v-if="current.image || current.mobile_image">
         <source v-if="current.mobile_image" media="(max-width: 767px)" :srcset="getImageUrl(current.mobile_image)" />
-        <img loading="lazy" :src="getImageUrl(current.image || current.mobile_image)" :alt="title ? '' : t('nav.notice')" />
+        <img loading="lazy" :src="getImageUrl(current.image || current.mobile_image)" :alt="title ? '' : t('nav.notice')"
+          :width="current.width || 1200" :height="current.height || 480" />
       </picture>
       <div v-if="title || subtitle" class="ug-news__text" aria-live="polite">
         <h2 v-if="title">{{ title }}</h2><p v-if="subtitle">{{ subtitle }}</p>
@@ -71,7 +74,8 @@ onMounted(async () => {
 <style scoped>
 .ug-news { margin-block: 36px 0; background: white; border-radius: 22px; overflow: hidden; }
 .ug-news > a, .ug-news img { display: block; width: 100%; }
-.ug-news picture { display: block; }
+.ug-news picture { display: block; aspect-ratio: 5 / 2; background: #f4f4f7; }
+.ug-news img { height: auto; aspect-ratio: 5 / 2; object-fit: cover; }
 .ug-news__text { padding: 22px 26px; overflow-wrap: anywhere; }
 .ug-news h2 { font-size: 21px; font-weight: 640; }
 .ug-news p { color: var(--ug-muted); font-size: 15px; }
