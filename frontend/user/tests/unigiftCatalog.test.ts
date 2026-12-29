@@ -5,9 +5,9 @@ import { appleFace, sortFamily, hidePrice, formatSale, supportLink, safeLink, ch
 const apple = (value: number, stock = false) => ({ slug: 'apple-gift-card-us-' + value, price_amount: String(value * 7), is_sold_out: !stock })
 
 test('only US Apple product slugs form a family, ordered by numeric value', () => {
-  const family = sortFamily([apple(1000), apple(50), {slug:'other'}, apple(100), apple(50)])
+  const family = sortFamily([apple(1000), apple(50), apple(10), apple(5000), {slug:'other'}, apple(100), apple(50)])
   assert.deepEqual(family.map(appleFace), [50, 100, 1000])
-  for (const slug of ['apple-gift-card-uk-50', 'apple-gift-card-us-50-code', 'apple-gift-card-us-050', 'apple-gift-card-us-0']) {
+  for (const slug of ['apple-gift-card-uk-50', 'apple-gift-card-us-50-code', 'apple-gift-card-us-050', 'apple-gift-card-us-0', 'apple-gift-card-us-10', 'apple-gift-card-us-5000']) {
     assert.equal(appleFace({slug}), null)
   }
   assert.equal(appleFace(null), null)

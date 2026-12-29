@@ -5,11 +5,21 @@ import { isDetailPriceHidden } from '../../utils/detailPrice.ts'
 export type Product = Record<string, any> & { slug: string }
 type Offer = { slug?: string; price_amount?: string | number }
 
+// The storefront intentionally carries one fixed Apple US denomination set.
+// A missing listing stays missing. We never synthesize a product to fill a gap.
+export const APPLE_FACES = [50, 100, 200, 500, 1000] as const
+const APPLE_FACE_SET = new Set<number>(APPLE_FACES)
+
+export function isAppleGiftCardSlug(slug: unknown): boolean {
+  return typeof slug === 'string' && /^apple-gift-card-us-/i.test(slug)
+}
+
 // Keep each denomination's independent ID, URL, stock and terms. Never infer a
 // region from the title, display language, price or position in the catalog.
 export function appleFace(item?: Offer | null): number | null {
   const id = /^apple-gift-card-us-([1-9][0-9]{0,5})$/.exec(item?.slug ?? '')
-  return id ? Number(id[1]) : null
+  const face = id ? Number(id[1]) : null
+  return face !== null && APPLE_FACE_SET.has(face) ? face : null
 }
 
 export function sortFamily(items: Product[]): Product[] {

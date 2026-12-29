@@ -13,7 +13,7 @@ import { useFooterConfig } from '../../composables/useFooterConfig'
 import { usePageSeo } from '../../composables/usePageSeo'
 import { getFirstImageUrl } from '../../utils/image'
 import { resetListScrollSignal, resolveListScrollSignal } from '../../utils/listScrollSignal'
-import { appleFace, chooseFace, loadAppleFamily, sortFamily, supportLink, type Product } from './catalog'
+import { appleFace, chooseFace, isAppleGiftCardSlug, loadAppleFamily, sortFamily, supportLink, type Product } from './catalog'
 import { useOffer } from './useOffer'
 import { useWatchedCatalog } from './useStockWatch'
 import CardDeck from './components/CardDeck.vue'
@@ -54,7 +54,7 @@ const loading = ref(true)
 const failed = ref(false)
 const total = ref(0)
 const family = computed(() => sortFamily(products.value))
-const others = computed(() => products.value.filter(p => !appleFace(p)))
+const others = computed(() => products.value.filter(p => !isAppleGiftCardSlug(p.slug)))
 const current = computed(() => chooseFace(family.value, chosen.value, siteCurrency.value))
 const quick = computed(() => current.value && quickSelection(current.value, {
   authenticated: auth.isAuthenticated,

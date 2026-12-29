@@ -30,7 +30,7 @@ export function productKeyword(text: string) {
   const normalized = value.normalize('NFKC')
   // Product titles are in English even in the Chinese storefront. Only rewrite
   // full, unambiguous aliases, keeping free text and other regions intact.
-  const alias = /(?:美[区區]\s*)?(?:苹果|蘋果|apple)\s*(?:[礼禮]品卡|卡)|美[区區]\s*(?:卡|[礼禮]品卡|apple\s*gift\s*card)/i.exec(normalized)
+  const alias = /(?:(?:美(?:[区區]|[国國](?:[区區])?)|US)\s*)?(?:(?:苹果|蘋果)\s*(?:[礼禮]品卡|卡)|apple\s*(?:gift\s*card|[礼禮]品卡|卡))|美(?:[区區]|[国國](?:[区區])?)\s*(?:卡|[礼禮]品卡|apple\s*gift\s*card)/i.exec(normalized)
   if (alias?.[0] === normalized) return 'Apple Gift Card'
   const amount = alias && (alias.index === 0 || normalized.endsWith(alias[0]))
     ? normalized.replace(alias[0], '').trim() : normalized

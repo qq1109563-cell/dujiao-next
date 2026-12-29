@@ -378,15 +378,22 @@ watch(() => appleFace({ slug: String(route.params.slug || '') }) !== null, async
 }, { immediate: true })
 
 function returnToList(event: MouseEvent, navigate: (event: MouseEvent) => unknown) {
-  // Only go back to the known list entry. Direct links and new tabs use the normal href.
+  // Only go back to a known list entry. Direct links and new tabs use the normal href.
   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.defaultPrevented) return
   const back = window.history.state?.back
-  if (typeof back === 'string' && back === backToListTo.value && back.startsWith('/') && !back.startsWith('//')) {
-    event.preventDefault()
-    router.back()
-  } else {
-    void navigate(event)
+  if (typeof back === 'string' && back.startsWith('/') && !back.startsWith('//')) {
+    try {
+      const resolved = router.resolve(back)
+      if (['home', 'products', 'category-products'].includes(String(resolved.name))) {
+        event.preventDefault()
+        router.back()
+        return
+      }
+    } catch {
+      // Fall through to the safe explicit target when the history entry is invalid.
+    }
   }
+  void navigate(event)
 }
 
 function chooseFace(item: Product) {

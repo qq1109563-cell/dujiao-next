@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Search, SearchX } from 'lucide-vue-next'
 import { productAPI } from '../../../api/product'
-import type { Product } from '../catalog'
+import { appleFace, isAppleGiftCardSlug, type Product } from '../catalog'
 import { matchingFaces, productKeyword } from '../storefront'
 
 const props = defineProps<{ initial: string }>()
@@ -59,7 +59,9 @@ watch([keyword, retry], ([q], _, cleanup) => {
       if (cancelled) return
       suggestions.value = view.default
       const rows = data.data ?? []
-      entries.value = matchingFaces(rows, q, data.pagination?.total ?? rows.length).slice(0, 5)
+      entries.value = matchingFaces(rows, q, data.pagination?.total ?? rows.length)
+        .filter(item => !isAppleGiftCardSlug(item.slug) || appleFace(item) !== null)
+        .slice(0, 5)
     } catch {
       if (!cancelled) failed.value = true
     } finally {

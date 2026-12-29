@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { adjacentFace, matchingFaces, productKeyword, storefrontCategories, swipeDirection } from '../src/templates/unigift/storefront.ts'
 
 test('Chinese card shortcuts find the US family without reinterpreting other regions or products', () => {
-  for (const word of ['苹果卡', '苹果礼品卡', '美区卡', '美區蘋果禮品卡', 'Apple 礼品卡', '美区 Apple Gift Card']) {
+  for (const word of ['苹果卡', '苹果礼品卡', '美区卡', '美國卡', '美國區卡', '美區蘋果禮品卡', 'Apple 礼品卡', 'Apple 禮品卡', 'Apple Gift Card', 'apple gift card', 'US Apple Gift Card', '美国区 Apple Gift Card']) {
     assert.equal(productKeyword(word), 'Apple Gift Card', word)
   }
   for (const word of ['美区苹果卡 ２００美元', '苹果礼品卡 US$200', '200 美元 蘋果卡', '美区卡$200']) {
@@ -37,6 +37,25 @@ test('vertical scrolling and taps do not switch the selected denomination', () =
 test('currency prefixes are optional on face values, other terms stay intact', () => {
   for (const value of ['US$200', '$ 200', ' US $200 ', '200']) assert.equal(productKeyword(value), '200')
   for (const value of ['US$200 gift card', '邮箱', '20.99', '10 GB']) assert.equal(productKeyword(value), value)
+})
+
+test('English Apple Gift Card aliases preserve denomination searches', () => {
+  for (const [term, expected] of [
+    ['Apple Gift Card $50', '50'],
+    ['Apple Gift Card 50', '50'],
+    ['$50 Apple Gift Card', '50'],
+    ['50 Apple Gift Card', '50'],
+    ['US$100 Apple Gift Card', '100'],
+    ['Apple Gift Card USD 200', '200'],
+    ['Apple Gift Card 500 美元', '500'],
+    ['美區蘋果禮品卡 50 美元', '50'],
+    ['50 美元 蘋果禮品卡', '50'],
+  ]) {
+    assert.equal(productKeyword(term), expected, term)
+  }
+  for (const term of ['US$200 gift card', 'Apple Gift Card refund']) {
+    assert.equal(productKeyword(term), term, term)
+  }
 })
 
 test('whole dollar searches support localized and pasted amounts without rewriting ambiguous input', () => {
