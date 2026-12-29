@@ -140,6 +140,9 @@
   .ug-result, .ug-result .ug-watch { display: contents; }
   .ug-selector__label, .ug-selector > .ug-faces, .ug-watch p, .ug-selector .ug-next { grid-column: 1 / -1; }
   .ug-selector .ug-watch button { justify-self: start; min-height: 42px; }
+  /* Keep the two home actions on one row on short phones so the detail link stays above the dock. */
+  .ug-selector .ug-next { flex-wrap: nowrap; gap: 11px; }
+  .ug-selector .ug-next .ug-button { flex: 1 1 auto; min-width: 0; }
   .ug-selector .ug-watch p { order: 1; padding-top: 9px; }
   .ug-selector .ug-sale { margin-block: 6px; }
   .ug-selector:has(.ug-watch) .ug-sale { grid-column: 1 / -1; margin-bottom: 0; }
