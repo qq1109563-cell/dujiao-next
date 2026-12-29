@@ -119,6 +119,8 @@ html:has(.unigift) { scroll-padding-bottom: calc(96px + env(safe-area-inset-bott
   .unigift { --ug-header: 56px; --ug-gap: clamp(16px, 5.1vw, 28px); }
   .unigift :is(textarea,input,select) { font-size: 16px; }
   .unigift:has(input:focus, textarea:focus, select:focus) .ug-dock { visibility: hidden; }
+  /* Leave room for the fixed dock after the last row on every docked route. */
+  .unigift.ug-has-dock .ug-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .unigift *, .unigift *::before, .unigift *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
