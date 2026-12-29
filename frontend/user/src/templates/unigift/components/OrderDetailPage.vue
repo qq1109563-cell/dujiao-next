@@ -144,7 +144,7 @@ async function refresh() {
         </p>
         <p v-else-if="['paid', 'fulfilling'].includes(order.status)" class="uo-success" role="status">{{ t('unigift.orders.progress') }}</p>
         <p v-else-if="order.status === 'partially_delivered'" class="uo-note" role="status">{{ t('unigift.ordersV3.partialHelp') }}</p>
-        <div class="uo-line uo-note uo-receipt-info"><OrderCopy :text="order.order_no" /><time>{{ detail.formatDate(order.created_at) }}</time></div>
+        <div class="uo-line uo-note uo-receipt-info"><OrderCopy class="uo-receipt-copy" :text="order.order_no" /><time>{{ detail.formatDate(order.created_at) }}</time></div>
         <div v-if="followsDelivery(order.status)" class="uo-actions">
           <template v-if="order.status === 'pending_payment'">
             <RouterLink :to="paymentDestination(order.order_no, !!guest)" class="ug-button">{{ t('orderDetail.payNow') }}</RouterLink>
@@ -173,3 +173,16 @@ async function refresh() {
     </div>
   </OrderPage>
 </template>
+
+<style scoped>
+.uo-receipt-info { align-items: flex-start; }
+.uo-receipt-copy { flex: 1 1 15rem; min-width: 0; }
+.uo-receipt-copy :deep(.uo-copy-trigger) { max-width: 100%; }
+.uo-receipt-copy :deep(.uo-copy-trigger > span) { overflow-wrap: anywhere; }
+.uo-receipt-info time { flex: 0 1 auto; white-space: nowrap; }
+@media (max-width: 480px) {
+  .uo-receipt-info { gap: 0 8px; }
+  .uo-receipt-copy { flex-basis: 100%; }
+  .uo-receipt-info time { margin-left: 2px; white-space: normal; overflow-wrap: anywhere; }
+}
+</style>

@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, type Component } from 'vue'
+import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Banknote, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key } from 'lucide-vue-next'
@@ -176,31 +176,33 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     exclusivePriceExpanded.value = !exclusivePriceExpanded.value
   }
 
+  // Only the overview consumes recent orders. The full orders panel owns its own pagination.
+  const overview = computed(() => !visibleSectionItems.value.some(item =>
+    item.key === currentSection.value && item.key !== 'overview'))
+  let generation = 0
   const initialize = async () => {
+    const current = ++generation
     globalAlert.value = null
     const [profileOk, ordersOk] = await Promise.all([
       userProfileStore.loadProfile(),
-      userProfileStore.loadRecentOrders(5),
+      overview.value ? userProfileStore.loadRecentOrders(5) : true,
     ])
-    // 会员等级和专属价不阻塞移动端首屏，资料与最近订单完成后再加载。
-    void Promise.all([
-      userProfileStore.loadMemberLevels(true),
-      userProfileStore.loadMyProductPrices(true),
-    ])
-    if (!profileOk || !ordersOk) {
+    if (current !== generation) return
+    void userProfileStore.loadMemberLevels(true)
+    if (overview.value) void userProfileStore.loadMyProductPrices(true)
+    if (!profileOk || (!ordersOk && appStore.config?.storefront_template !== 'unigift')) {
       globalAlert.value = {
         level: 'error',
-        message: !profileOk
-          ? userProfileStore.profileError || t('personalCenter.common.loadFailed')
-          : userProfileStore.ordersError || t('personalCenter.common.loadFailed'),
+        message: (profileOk ? userProfileStore.ordersError : userProfileStore.profileError) || t('personalCenter.common.loadFailed'),
       }
     }
   }
 
   const retryInitialize = () => initialize()
-
-  onMounted(() => {
-    initialize()
+  onMounted(initialize)
+  watch(overview, active => {
+    if (active) void initialize()
+    else if (userProfileStore.profile) globalAlert.value = null
   })
 
   return {

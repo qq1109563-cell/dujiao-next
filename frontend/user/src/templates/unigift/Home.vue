@@ -13,7 +13,7 @@ import { useFooterConfig } from '../../composables/useFooterConfig'
 import { usePageSeo } from '../../composables/usePageSeo'
 import { getFirstImageUrl } from '../../utils/image'
 import { resetListScrollSignal, resolveListScrollSignal } from '../../utils/listScrollSignal'
-import { appleFace, chooseFace, isAppleGiftCardSlug, loadAppleFamily, sortFamily, supportLink, type Product } from './catalog'
+import { appleFace, chooseFace, isAppleGiftCardSlug, sortFamily, supportLink, type Product } from './catalog'
 import { useOffer } from './useOffer'
 import { useWatchedCatalog } from './useStockWatch'
 import CardDeck from './components/CardDeck.vue'
@@ -36,7 +36,7 @@ const products = ref<Product[]>([])
 const categories = ref<PublicCategory[]>([])
 const collections = computed(() => storefrontCategories(categories.value, products.value, total.value)
   .filter(c => getLocalizedText(c.name)))
-useWatchedCatalog(products)
+const stock = useWatchedCatalog(products)
 const chosen = ref('')
 function selectFace(product: Product) {
   chosen.value = product.slug
@@ -56,6 +56,7 @@ const total = ref(0)
 const family = computed(() => sortFamily(products.value))
 const others = computed(() => products.value.filter(p => !isAppleGiftCardSlug(p.slug)))
 const current = computed(() => chooseFace(family.value, chosen.value, siteCurrency.value))
+const unavailable = computed(() => current.value && (pending(current.value) || isSoldOut(current.value)))
 const quick = computed(() => current.value && quickSelection(current.value, {
   authenticated: auth.isAuthenticated,
   walletOnly: config.value?.wallet_only_payment === true,
@@ -97,7 +98,7 @@ async function load() {
     total.value = data.pagination?.total ?? products.value.length
     // Do not lose the gift card selector when the store grows beyond one page.
     if (total.value > products.value.length) {
-      const cards = await loadAppleFamily().catch(() => [])
+      const cards = await stock.loadFamily().catch(() => [])
       if (token !== request) return
       const known = new Set(products.value.map(item => item.slug))
       products.value = [...products.value, ...cards.filter(item => !known.has(item.slug))]
@@ -156,23 +157,25 @@ usePageSeo({
               <h2>{{ t('unigift.face') }}</h2><span>{{ t('unigift.usd') }}</span>
             </div>
             <FacePicker :products="family" :selected="current.slug" :emphasize-availability="true" @select="selectFace" />
-            <div class="ug-result" aria-live="polite" aria-atomic="true">
-              <span class="sr-only">{{ t('unigift.amount', { n: appleFace(current) }) }}</span>
-              <div v-if="!pending(current)" class="ug-sale">{{ t('unigift.price') }} <strong>{{ price(current) }}</strong></div>
-              <span class="ug-availability" :class="{ 'ug-instock': !pending(current) && !isSoldOut(current) }">{{ t(status(current)) }}</span>
-              <StockWatch v-if="pending(current) || isSoldOut(current)" :slug="current.slug" :prominent="true" />
+            <div class="ug-offer">
+              <div class="ug-result" aria-live="polite" aria-atomic="true">
+                <span class="sr-only">{{ t('unigift.amount', { n: appleFace(current) }) }}</span>
+                <div v-if="!pending(current)" class="ug-sale">{{ t('unigift.price') }} <strong>{{ price(current) }}</strong></div>
+                <span class="ug-availability" :class="{ 'ug-instock': !unavailable }">{{ t(status(current)) }}</span>
+              </div>
+              <a v-if="contact && !quick" class="ug-subaction" :href="contact" target="_blank" rel="noopener noreferrer">{{ t('unigift.contact') }}<ChevronRight :size="16" aria-hidden="true" /></a>
             </div>
             <div class="ug-next">
-              <button v-if="quick" type="button" class="ug-button ug-instant" :disabled="opening" :aria-busy="opening"
+              <StockWatch v-if="unavailable" :slug="current.slug" :prominent="true" />
+              <button v-else-if="quick" type="button" class="ug-button ug-instant" :disabled="opening" :aria-busy="opening"
                 :aria-label="t('unigift.shopV3.quickLabel', { amount: appleFace(current) })" @click="openCheckout">
                 {{ t(opening ? 'common.loading' : 'unigift.shopV3.buyOne') }}
               </button>
-              <RouterLink :class="quick || pending(current) || isSoldOut(current) ? 'ug-subaction' : 'ug-button'"
+              <RouterLink :class="quick || unavailable ? 'ug-subaction' : 'ug-button'"
                 :to="{ name: 'product-detail', params: { slug: current.slug } }">
-                {{ t(quick || pending(current) || isSoldOut(current) ? 'unigift.details' : 'unigift.choose') }}
-                <ChevronRight v-if="quick" :size="16" aria-hidden="true" />
+                {{ t(quick || unavailable ? 'unigift.details' : 'unigift.choose') }}
+                <ChevronRight v-if="quick || unavailable" :size="16" aria-hidden="true" />
               </RouterLink>
-              <a v-if="contact && !quick" class="ug-subaction" :href="contact" target="_blank" rel="noopener noreferrer">{{ t('unigift.contact') }}<ChevronRight :size="16" /></a>
             </div>
           </div>
         </div>

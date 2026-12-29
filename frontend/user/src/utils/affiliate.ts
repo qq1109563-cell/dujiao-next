@@ -1,6 +1,7 @@
 import type { RouteLocationNormalizedLoaded, RouteLocationNormalized } from 'vue-router'
 import { affiliateAPI } from '../api'
 import { useAppStore } from '../stores/app'
+import { readStorage, removeStorage, writeStorage } from './browserStorage'
 
 const AFFILIATE_STORAGE_KEY = 'dj_affiliate_attribution'
 const AFFILIATE_VISITOR_KEY = 'dj_affiliate_visitor_key'
@@ -21,7 +22,7 @@ const normalizeAffiliateCode = (raw: string) => {
 
 const readAttribution = (): AffiliateAttribution | null => {
     if (typeof window === 'undefined') return null
-    const raw = localStorage.getItem(AFFILIATE_STORAGE_KEY)
+    const raw = readStorage(AFFILIATE_STORAGE_KEY)
     if (!raw) return null
     try {
         const parsed = JSON.parse(raw) as Partial<AffiliateAttribution>
@@ -29,7 +30,7 @@ const readAttribution = (): AffiliateAttribution | null => {
         const expiresAt = Number(parsed.expires_at || 0)
         const appStore = useAppStore()
         if (!code || !Number.isFinite(expiresAt) || expiresAt <= appStore.getServerTime()) {
-            localStorage.removeItem(AFFILIATE_STORAGE_KEY)
+            removeStorage(AFFILIATE_STORAGE_KEY)
             return null
         }
         return {
@@ -37,7 +38,7 @@ const readAttribution = (): AffiliateAttribution | null => {
             expires_at: expiresAt,
         }
     } catch {
-        localStorage.removeItem(AFFILIATE_STORAGE_KEY)
+        removeStorage(AFFILIATE_STORAGE_KEY)
         return null
     }
 }
@@ -48,22 +49,17 @@ const writeAttribution = (code: string) => {
         code,
         expires_at: useAppStore().getServerTime() + AFFILIATE_TTL_MS,
     }
-    localStorage.setItem(AFFILIATE_STORAGE_KEY, JSON.stringify(payload))
+    writeStorage(AFFILIATE_STORAGE_KEY, JSON.stringify(payload))
 }
 
 let temporaryVisitorKey = ''
 const ensureVisitorKey = () => {
     if (typeof window === 'undefined') return ''
-    const existing = String(localStorage.getItem(AFFILIATE_VISITOR_KEY) || '').trim()
+    const existing = String(readStorage(AFFILIATE_VISITOR_KEY) || '').trim()
     if (existing) return existing
     // The same key must survive both the preview and order confirmation if storage is full.
     const next = temporaryVisitorKey || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
-    try {
-        localStorage.setItem(AFFILIATE_VISITOR_KEY, next)
-        temporaryVisitorKey = ''
-    } catch {
-        temporaryVisitorKey = next
-    }
+    temporaryVisitorKey = writeStorage(AFFILIATE_VISITOR_KEY, next) ? '' : next
     return next
 }
 
@@ -82,7 +78,7 @@ export const getAffiliateVisitorKey = ensureVisitorKey
 
 export const clearAffiliateCode = () => {
     if (typeof window === 'undefined') return
-    localStorage.removeItem(AFFILIATE_STORAGE_KEY)
+    removeStorage(AFFILIATE_STORAGE_KEY)
 }
 
 export const captureAffiliateFromRoute = async (route: RouteLocationNormalizedLoaded | RouteLocationNormalized) => {

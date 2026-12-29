@@ -2,12 +2,13 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { userAuthAPI } from '../api'
+import { readStorage, removeStorage, writeStorage } from '../utils/browserStorage'
 
 export const useUserAuthStore = defineStore('user-auth', () => {
     const router = useRouter()
 
-    const token = ref<string>(localStorage.getItem('user_token') || '')
-    const storedUser = localStorage.getItem('user_profile')
+    const token = ref<string>(readStorage('user_token') || '')
+    const storedUser = token.value ? readStorage('user_profile') : null
     let parsedUser = null
     try {
         if (storedUser && storedUser !== 'undefined') {
@@ -15,7 +16,7 @@ export const useUserAuthStore = defineStore('user-auth', () => {
         }
     } catch (e) {
         console.error('Failed to parse user profile from localStorage', e)
-        localStorage.removeItem('user_profile')
+        removeStorage('user_profile')
     }
     const user = ref<any>(parsedUser)
     const loading = ref(false)
@@ -29,20 +30,20 @@ export const useUserAuthStore = defineStore('user-auth', () => {
     const isAuthenticated = computed(() => !!token.value)
 
     const setToken = (newToken: string) => {
+        if (!writeStorage('user_token', newToken)) removeStorage('user_token')
         token.value = newToken
-        localStorage.setItem('user_token', newToken)
     }
 
     const setUser = (newUser: any) => {
         user.value = newUser
-        localStorage.setItem('user_profile', JSON.stringify(newUser))
+        if (!writeStorage('user_profile', JSON.stringify(newUser))) removeStorage('user_profile')
     }
 
     const clearAuth = () => {
         token.value = ''
         user.value = null
-        localStorage.removeItem('user_token')
-        localStorage.removeItem('user_profile')
+        removeStorage('user_token')
+        removeStorage('user_profile')
     }
 
     const sendVerifyCode = async (payload: any) => {

@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch, useId } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UserCircle } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
@@ -85,25 +85,88 @@ const profileForm = reactive({
   nickname: '',
   locale: 'zh-CN',
 })
+const profileFormSnapshot = ref({
+  nickname: '',
+  locale: 'zh-CN',
+})
+const profileFormDirty = computed(() => (
+  profileForm.nickname !== profileFormSnapshot.value.nickname
+  || profileForm.locale !== profileFormSnapshot.value.locale
+))
 
 const profileAlert = ref<PageAlert | null>(null)
+const profileLoadPending = ref(false)
+const profileSavePending = ref(false)
+const profileFormTouched = ref(false)
+let isMounted = true
+let profileLoadRequestId = 0
+let profileLoadPromise: Promise<boolean> | null = null
+let profileEditVersion = 0
+let applyingProfile = false
 
-const retryLoadProfile = () => userProfileStore.loadProfile()
+const applyProfileToForm = (profile: NonNullable<typeof userProfileStore.profile>) => {
+  const next = {
+    nickname: profile.nickname || '',
+    locale: profile.locale || 'zh-CN',
+  }
+  applyingProfile = true
+  profileForm.nickname = next.nickname
+  profileForm.locale = next.locale
+  profileFormSnapshot.value = next
+  profileFormTouched.value = false
+  applyingProfile = false
+}
+
+const retryLoadProfile = () => {
+  if (profileLoadPromise) return profileLoadPromise
+  const requestId = ++profileLoadRequestId
+  profileLoadPending.value = true
+  const request = userProfileStore.loadProfile().then((ok) => {
+    if (!isMounted || requestId !== profileLoadRequestId) return ok
+    if (ok && userProfileStore.profile && !profileFormDirty.value && !profileSavePending.value) {
+      applyProfileToForm(userProfileStore.profile)
+    }
+    return ok
+  }).finally(() => {
+    if (isMounted && requestId === profileLoadRequestId) {
+      profileLoadPending.value = false
+      profileLoadPromise = null
+    }
+  })
+  profileLoadPromise = request
+  return request
+}
 
 const handleSaveProfile = async () => {
   profileAlert.value = null
+  const submittedForm = {
+    nickname: profileForm.nickname,
+    locale: profileForm.locale,
+  }
+  const submittedEditVersion = profileEditVersion
   const payload = {
     nickname: profileForm.nickname.trim(),
     locale: profileForm.locale,
   }
+  profileSavePending.value = true
   const ok = await userProfileStore.saveProfile(payload)
+  if (!isMounted) {
+    return
+  }
   if (!ok) {
+    profileSavePending.value = false
     profileAlert.value = {
       level: 'error',
       message: userProfileStore.profileError || t('personalCenter.common.saveFailed'),
     }
     return
   }
+  // Preserve edits made while the request was in flight. If there were none,
+  // accept the normalized response as the new clean form baseline.
+  if (profileEditVersion === submittedEditVersion && profileForm.nickname === submittedForm.nickname && profileForm.locale === submittedForm.locale && userProfileStore.profile) {
+    applyProfileToForm(userProfileStore.profile)
+  }
+  profileSavePending.value = false
   profileAlert.value = {
     level: 'success',
     message: t('personalCenter.profile.saveSuccess'),
@@ -114,9 +177,25 @@ watch(
   () => userProfileStore.profile,
   (profile) => {
     if (!profile) return
-    profileForm.nickname = profile.nickname || ''
-    profileForm.locale = profile.locale || 'zh-CN'
+    if (profileLoadPending.value || profileSavePending.value || profileFormTouched.value || profileFormDirty.value) return
+    applyProfileToForm(profile)
   },
   { immediate: true }
 )
+
+watch(
+  () => [profileForm.nickname, profileForm.locale],
+  () => {
+    if (!applyingProfile) {
+      profileEditVersion += 1
+      profileFormTouched.value = true
+    }
+  },
+  { flush: 'sync' }
+)
+
+onUnmounted(() => {
+  isMounted = false
+  profileLoadRequestId += 1
+})
 </script>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { bannerAPI } from '../../../api/product'
@@ -32,6 +32,25 @@ const index = ref(0)
 const current = computed(() => banners.value[index.value])
 const title = computed(() => getLocalizedText(current.value?.title))
 const subtitle = computed(() => getLocalizedText(current.value?.subtitle))
+const desktopImage = computed(() => getImageUrl(current.value?.image || current.value?.mobile_image))
+const mobileImage = computed(() => getImageUrl(current.value?.mobile_image))
+const bannerKey = computed(() => `${index.value}:${desktopImage.value}:${mobileImage.value}`)
+const failedImages = ref(new Set<string>())
+const imageSource = computed(() => [desktopImage.value, mobileImage.value]
+  .find(url => url && !failedImages.value.has(url)) || '')
+const mobileSource = computed(() => mobileImage.value && !failedImages.value.has(mobileImage.value) ? mobileImage.value : '')
+const pictureKey = computed(() => [bannerKey.value, imageSource.value, mobileSource.value].join('|'))
+watch(bannerKey, () => { failedImages.value = new Set() })
+function markImageFailed(event: Event) {
+  const image = event.currentTarget as HTMLImageElement
+  // currentSrc is absolute, while uploaded banner URLs are usually relative.
+  const url = image.currentSrc || image.src
+  const failed = [desktopImage.value, mobileImage.value].filter(src => {
+    if (!src) return false
+    try { return new URL(src, document.baseURI).href === url } catch { return false }
+  })
+  if (failed.length) failedImages.value = new Set([...failedImages.value, ...failed])
+}
 const link = computed(() => {
   if (current.value?.link_type === 'none') return ''
   const path = current.value?.link_value?.trim() || ''
@@ -54,10 +73,10 @@ onMounted(async () => {
   <section v-if="current" class="ug-news ug-wrap">
     <component :is="link ? 'a' : 'div'" :href="link || undefined" :target="link && current.open_in_new_tab ? '_blank' : undefined"
       :rel="link ? 'noopener noreferrer' : undefined" :aria-label="link && !title ? t('common.learnMore') : undefined">
-      <picture v-if="current.image || current.mobile_image">
-        <source v-if="current.mobile_image" media="(max-width: 767px)" :srcset="getImageUrl(current.mobile_image)" />
-        <img loading="lazy" :src="getImageUrl(current.image || current.mobile_image)" :alt="title ? '' : t('nav.notice')"
-          :width="current.width || 1200" :height="current.height || 480" />
+      <picture v-if="imageSource" :key="pictureKey" class="ug-news__picture">
+        <source v-if="mobileSource" media="(max-width: 767px)" :srcset="mobileSource" />
+        <img loading="lazy" decoding="async" fetchpriority="low" :src="imageSource" :alt="title ? '' : t('nav.notice')"
+          :width="current.width || 1200" :height="current.height || 480" @error="markImageFailed" />
       </picture>
       <div v-if="title || subtitle" class="ug-news__text" aria-live="polite">
         <h2 v-if="title">{{ title }}</h2><p v-if="subtitle">{{ subtitle }}</p>

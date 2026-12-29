@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown } from 'lucide-vue-next'
 import TurnstileCaptcha from '../../../components/captcha/TurnstileCaptcha.vue'
@@ -17,6 +17,16 @@ const {
   registrationEnabled, emailVerificationEnabled, emailDomainAllowlistEnabled, allowedEmailDomains, emailDomainSelectionRequired,
   touchRegistrationEmail, formValidation, handleCaptchaConfigStale, handleSendCode, handleRegister,
 } = useRegister()
+const formError = ref<HTMLElement>()
+const registrationForm = ref<HTMLFormElement>()
+watch(error, message => {
+  if (message) void nextTick(() => formError.value?.focus())
+}, { flush: 'post' })
+async function submitRegister() {
+  await handleRegister()
+  await nextTick()
+  if (!error.value) registrationForm.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+}
 void imageCaptchaRef
 void turnstileRef
 watch([email, emailLocalPart, selectedEmailDomain], () => {
@@ -29,17 +39,17 @@ watch(password, value => { if (formValidation.hasError('password')) formValidati
   <AuthShell :brand="brandSiteName" :title="t('auth.register.create')"
     :subtitle="registrationEnabled ? t('unigift.authV3.registerIntro') : undefined">
     <p v-if="!registrationEnabled" role="status" class="ug-access__hint">{{ t('auth.register.registrationDisabled') }}</p>
-    <form v-else class="ug-access__form" :aria-busy="userAuthStore.loading" @submit.prevent="handleRegister">
+    <form v-else ref="registrationForm" class="ug-access__form" :aria-busy="userAuthStore.loading" @submit.prevent="submitRegister">
       <div v-if="inviteOnlyEnabled" class="ug-access__field">
         <label for="ug-access-invite">{{ t('auth.invite.codeLabel') }}</label>
-        <input id="ug-access-invite" v-model.trim="inviteCode" required type="text" autocomplete="off" autocapitalize="off" autocorrect="off"
+        <input id="ug-access-invite" v-model.trim="inviteCode" required type="text" autocomplete="off" enterkeyhint="next" autocapitalize="off" autocorrect="off"
           :spellcheck="false" :placeholder="t('auth.invite.codePlaceholder')" aria-describedby="ug-access-invite-help" />
         <p class="ug-access__hint" id="ug-access-invite-help">{{ t('auth.invite.registerHint') }}</p>
       </div>
       <div class="ug-access__field">
         <label for="ug-access-email">{{ t('auth.register.emailLabel') }}</label>
         <div v-if="emailDomainSelectionRequired" class="ug-access__address">
-          <input id="ug-access-email" v-model.trim="emailLocalPart" required type="text" autocomplete="username"
+          <input id="ug-access-email" v-model.trim="emailLocalPart" required type="text" autocomplete="username" enterkeyhint="next"
             autocapitalize="off" autocorrect="off" :spellcheck="false" :placeholder="t('auth.register.emailLocalPlaceholder')"
             :aria-invalid="formValidation.hasError('email')" aria-describedby="ug-access-email-help" @blur="touchRegistrationEmail" />
           <div class="ug-access__domain">
@@ -49,7 +59,7 @@ watch(password, value => { if (formValidation.hasError('password')) formValidati
             <ChevronDown :size="16" aria-hidden="true" />
           </div>
         </div>
-        <input v-else id="ug-access-email" v-model.trim="email" name="email" type="email" required inputmode="email" autocomplete="email"
+        <input v-else id="ug-access-email" v-model.trim="email" name="email" type="email" required inputmode="email" enterkeyhint="next" autocomplete="email"
           autocorrect="off" autocapitalize="off" :spellcheck="false" :placeholder="t('auth.register.emailPlaceholder')"
           :aria-invalid="formValidation.hasError('email')"
           :aria-describedby="formValidation.hasError('email') || emailDomainAllowlistEnabled ? 'ug-access-email-help' : undefined"
@@ -75,7 +85,7 @@ watch(password, value => { if (formValidation.hasError('password')) formValidati
         <input v-model="agreed" type="checkbox" required />
         <span>{{ t('auth.register.agreementPrefix') }}<RouterLink to="/privacy" target="_blank" rel="noopener noreferrer">{{ t('footer.privacy') }}</RouterLink>{{ t('auth.register.agreementAnd') }}<RouterLink to="/terms" target="_blank" rel="noopener noreferrer">{{ t('footer.terms') }}</RouterLink></span>
       </label>
-      <p v-if="error" class="ug-access__error" role="alert">{{ error }}</p>
+      <p v-if="error" ref="formError" class="ug-access__error" role="alert" tabindex="-1">{{ error }}</p>
       <button type="submit" class="ug-button" :disabled="userAuthStore.loading || !agreed">
         {{ t(userAuthStore.loading && !sending ? 'auth.register.creating' : 'auth.register.create') }}
       </button>

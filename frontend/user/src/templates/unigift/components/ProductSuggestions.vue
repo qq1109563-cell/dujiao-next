@@ -12,6 +12,9 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const { getLocalizedText, price, status } = useOffer()
 const missing = ref(new Set<string>())
+function markMissing(slug: string) {
+  missing.value = new Set(missing.value).add(slug)
+}
 </script>
 
 <template>
@@ -19,7 +22,7 @@ const missing = ref(new Set<string>())
     <RouterLink :to="{ name: 'product-detail', params: { slug: item.slug } }" @click="emit('close')">
       <GiftArt v-if="appleFace(item)" :product="item" compact />
       <span v-else class="ug-find__image">
-        <img v-if="getFirstImageUrl(item.images) && !missing.has(item.slug)" :src="getFirstImageUrl(item.images)" alt="" @error="missing.add(item.slug)" />
+        <img v-if="getFirstImageUrl(item.images) && !missing.has(item.slug)" :src="getFirstImageUrl(item.images)" alt="" @error="markMissing(item.slug)" />
         <Package v-else :size="22" aria-hidden="true" />
       </span>
       <span class="ug-find__title">{{ getLocalizedText(item.title) || t('unigift.catalog.untitled') }}<small>{{ t(status(item)) }}</small></span>

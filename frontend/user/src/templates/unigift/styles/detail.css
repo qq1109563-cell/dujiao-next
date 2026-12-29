@@ -37,6 +37,7 @@
 .ug-detail__manual-link label { grid-column: 1/-1; font-size: 14px; font-weight: 560; }
 .ug-detail__manual-link input { background: var(--ug-bg); padding-inline: 12px; min-width: 0; height: 44px; border-radius: 10px; }
 .ug-detail__back:hover, .ug-detail__share:hover, .ug-detail__region:hover, .ug-detail__affiliate button:hover { color: var(--ug-accent); }
+.ug-detail__share.ug-detail__share--copied { color: var(--ui-success); }
 .ug-detail__layout {
   display: grid;
   align-items: start;
@@ -54,13 +55,24 @@
 }
 .ug-detail__zoom .ug-art { pointer-events: none; }
 html:has(.ug-art-preview[open]) { overflow: hidden; }
-.ug-art-preview { margin: auto; width: min(900px, 100% - 20px, 138dvh); max-height: 95dvh; padding: 0; border: 0; border-radius: 26px; color: var(--ug-text); background: white; }
+.ug-art-preview {
+  margin: auto;
+  /* Fit the 1.46 card below the title and close button, including a two-line title. */
+  width: min(900px, 100% - 20px, (95dvh - 64px) * 1.46);
+  max-height: 95dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border: 0;
+  border-radius: 26px;
+  color: var(--ug-text);
+  background: white;
+}
 .ug-art-preview::backdrop { background: #17152080; backdrop-filter: blur(10px); }
 .ug-art-preview header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 9px 7px 22px; font-size: 16px; }
 .ug-art-preview .ug-icon { flex: none; }
-.ug-art-preview .ug-art { aspect-ratio: 1.46; border-radius: 0; }
+.ug-art-preview section > .ug-art { aspect-ratio: 1.46; border-radius: 0; }
 .ug-art-preview .ug-art .ug-sheet { width: 91%; }
-@media (max-height: 500px) { .ug-art-preview { width: min(100% - 20px, 105dvh); } }
 .ug-detail__image, .ug-detail__loading > .theme-skeleton {
   display: grid;
   place-items: center;
@@ -279,11 +291,13 @@ html:has(.ug-art-preview[open]) { overflow: hidden; }
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .unigift:has(input:focus, textarea:focus, select:focus) .ug-detail__actions { visibility: hidden; pointer-events: none; }
+  .ug-detail__selection--keyboard:has(input:focus, textarea:focus, select:focus) .ug-detail__actions { visibility: hidden; pointer-events: none; }
   .ug-detail__actions .ug-detail__warning { flex-basis: 100%; font-size: 13px; }
   .ug-detail__controls { flex: 0 1 auto; flex-wrap: wrap; gap: 8px; margin-left: auto; }
   .ug-detail__controls .ug-button { min-height: 46px; padding-inline: 18px; white-space: normal; }
-  .ug-detail__controls .ug-detail__cart { flex: none; width: 46px; padding: 0; }
+  /* Page styles can arrive before the shared .unigift .ug-button rule on a direct visit. */
+  .ug-detail__controls .ug-button.ug-detail__cart { flex: none; width: 46px; padding: 0; }
+  .ug-detail__cart svg { flex: none; }
   .ug-detail__cart span { display: none; }
   .ug-detail__amount { display: grid; gap: 2px; }
   .ug-detail__amount small > span { display: inline-block; margin-right: 6px; }
@@ -299,7 +313,7 @@ html:has(.ug-art-preview[open]) { overflow: hidden; }
 }
 @media (max-width: 880px) and (max-height: 780px) {
   .ug-detail__media { width: min(100%, max(218px, 42svh)); }
-  .ug-detail__media:has(.ug-art) .ug-art { aspect-ratio: 1.62; }
+  .ug-detail__media .ug-detail__zoom > .ug-art { aspect-ratio: 1.62; }
   .ug-detail__layout { gap: 15px; }
   .ug-detail__choices, .ug-detail__options { margin-top: 9px; }
   .ug-detail__quantity { margin-top: 14px; }
@@ -322,6 +336,13 @@ html:has(.ug-art-preview[open]) { overflow: hidden; }
   .ug-detail__controls .ug-button:not(.ug-detail__cart) { padding-inline: 14px; font-size: 14px; }
   .ug-detail__amount strong { font-size: 18px; }
   .ug-detail__availability { font-size: 15px; }
+}
+@media (max-width: 374px) and (max-height: 610px) {
+  .ug-detail__media { width: min(100%, 208px); }
+  .ug-detail__layout { gap: 10px; }
+  .ug-detail__choices .ug-detail__line { margin-bottom: 8px; }
+  .ug-detail__facts:has(.ug-watch) { margin-top: 5px; }
+  .ug-detail__facts .ug-watch { order: -1; }
 }
 .ug-detail__layout--text { grid-template-columns: minmax(0,1fr); max-width: 740px; margin-inline: auto; }
 .ug-detail__layout--text + .ug-detail__help { max-width: 740px; margin-inline: auto; grid-template-columns: minmax(0,1fr); }

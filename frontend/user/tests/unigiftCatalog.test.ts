@@ -47,7 +47,9 @@ test('contact links accept the configured public channels only', () => {
 
 test('the home page and alternatives consider actual SKU stock, hidden quantities, minimum and pending prices', () => {
   const item = { ...apple(100, true), fulfillment_type: 'auto', min_purchase_quantity: 2 }
-  const state = (sku: object) => offerState({ ...item, skus: [{ is_active: true, ...sku }] }, 'CNY')
+  const state = (sku: object) => offerState({ ...item, skus: [{ is_active: true, price_amount: item.price_amount, ...sku }] }, 'CNY')
+  assert.equal(state({ auto_stock_available: 3, price_amount: undefined }), 'pending')
+  assert.equal(state({ auto_stock_available: 3, price_amount: null }), 'pending')
   assert.equal(state({ auto_stock_available: 1 }), 'out')
   assert.equal(state({ auto_stock_available: 3, is_sold_out: true }), 'out')
   assert.equal(state({ auto_stock_available: 3, price_amount: '100' }), 'pending')

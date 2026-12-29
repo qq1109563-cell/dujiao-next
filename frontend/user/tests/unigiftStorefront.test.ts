@@ -46,6 +46,12 @@ test('English Apple Gift Card aliases preserve denomination searches', () => {
     ['$50 Apple Gift Card', '50'],
     ['50 Apple Gift Card', '50'],
     ['US$100 Apple Gift Card', '100'],
+    ['US 100 Apple Gift Card', '100'],
+    ['100 US Apple Gift Card', '100'],
+    ['Apple Gift Card US', 'Apple Gift Card'],
+    ['US Apple Gift Card', 'Apple Gift Card'],
+    ['Apple Gift Card US 200', '200'],
+    ['200 Apple Gift Card US', '200'],
     ['Apple Gift Card USD 200', '200'],
     ['Apple Gift Card 500 美元', '500'],
     ['美區蘋果禮品卡 50 美元', '50'],
@@ -59,11 +65,11 @@ test('English Apple Gift Card aliases preserve denomination searches', () => {
 })
 
 test('whole dollar searches support localized and pasted amounts without rewriting ambiguous input', () => {
-  for (const term of ['USD 200', '200 USD', '２００美元', 'ＵＳ＄２００', '200 美元', '200美金', 'US$200.00']) {
+  for (const term of ['USD 200', '200 USD', '２００美元', 'ＵＳ＄２００', '200 美元', '200美金', '美元 200', 'US 200', '200 US', '200 US$', 'US$ 200', 'US$200.00']) {
     assert.equal(productKeyword(term), '200', term)
   }
   for (const term of ['$1,000', '1,000 美元', 'USD 1,000.00', '１，０００']) assert.equal(productKeyword(term), '1000')
-  for (const term of ['USD 0', '200.50', 'US$200 gift card', '50,00', '€200', 'ABC-200', '１０ GB', '1.00.00', 'USD 50 USD']) {
+  for (const term of ['USD 0', '200.50', 'US$200 gift card', '50,00', '€200', 'ABC-200', '１０ GB', '1.00.00', 'USD 50 USD', 'Apple Gift Card US refund', 'refund 50 Apple Gift Card']) {
     assert.equal(productKeyword(term), term, term)
   }
 })

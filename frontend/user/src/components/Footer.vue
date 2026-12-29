@@ -143,5 +143,3 @@ const {
   footerLinks,
 } = useFooterConfig()
 </script>
-
-

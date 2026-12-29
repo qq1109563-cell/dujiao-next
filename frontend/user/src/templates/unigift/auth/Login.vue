@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LoaderCircle } from 'lucide-vue-next'
 import AuthImageCaptcha from '../components/AuthImageCaptcha.vue'
@@ -28,16 +28,27 @@ void turnstileRef
 void telegramWidgetRef
 const verification = ref<HTMLInputElement>()
 const emailField = ref<HTMLInputElement>()
+const formError = ref<HTMLElement>()
+const loginForm = ref<HTMLFormElement>()
 // A redirected sign-in can mount directly on the two-factor step.
 watch(verification, field => field?.focus(), { flush: 'post' })
 watch(step, (_, previous) => {
   if (previous === 'totp') emailField.value?.focus()
 }, { flush: 'post' })
 watch(error, message => {
-  if (message) verification.value?.focus()
+  if (!message) return
+  void nextTick(() => {
+    if (step.value === 'totp') verification.value?.focus()
+    else formError.value?.focus()
+  })
 }, { flush: 'post' })
 watch(email, value => { if (formValidation.hasError('email')) formValidation.validateField('email', value) })
 watch(password, value => { if (formValidation.hasError('password')) formValidation.validateField('password', value) })
+async function submitLogin() {
+  await handleLogin()
+  await nextTick()
+  if (!error.value) loginForm.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+}
 </script>
 
 <template>
@@ -68,10 +79,10 @@ watch(password, value => { if (formValidation.hasError('password')) formValidati
         <button type="button" :disabled="userAuthStore.loading" @click="cancel2FA">{{ t('auth.login.totp.cancel') }}</button>
       </div>
     </form>
-    <form v-else class="ug-access__form" :aria-busy="userAuthStore.loading" @submit.prevent="handleLogin">
+    <form v-else ref="loginForm" class="ug-access__form" :aria-busy="userAuthStore.loading" @submit.prevent="submitLogin">
       <div class="ug-access__field">
         <label for="ug-access-email">{{ t('auth.login.emailLabel') }}</label>
-        <input id="ug-access-email" ref="emailField" v-model.trim="email" name="email" type="email" required autocomplete="username" inputmode="email"
+        <input id="ug-access-email" ref="emailField" v-model.trim="email" name="email" type="email" required autocomplete="email" inputmode="email" enterkeyhint="next"
           autocapitalize="off" autocorrect="off" :spellcheck="false" :placeholder="t('auth.login.emailPlaceholder')"
           :aria-invalid="formValidation.hasError('email')" :aria-describedby="formValidation.hasError('email') ? 'ug-access-email-error' : undefined"
           @blur="formValidation.touchField('email', email)" />
@@ -90,7 +101,7 @@ watch(password, value => { if (formValidation.hasError('password')) formValidati
         <RouterLink v-if="emailVerificationEnabled" class="ug-link" to="/auth/forgot">{{ t('auth.login.forgot') }}</RouterLink>
       </div>
       <p v-if="info" class="ug-access__info" role="status">{{ info }}</p>
-      <p v-if="error" class="ug-access__error" role="alert">{{ error }}</p>
+      <p v-if="error" ref="formError" class="ug-access__error" role="alert" tabindex="-1">{{ error }}</p>
       <button type="submit" class="ug-button" :disabled="userAuthStore.loading">
         <LoaderCircle v-if="userAuthStore.loading" class="ug-access__spinner" :size="17" aria-hidden="true" />
         {{ t(userAuthStore.loading ? 'auth.login.submitting' : 'auth.login.submit') }}

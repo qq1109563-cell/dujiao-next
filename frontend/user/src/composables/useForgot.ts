@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useI18n } from 'vue-i18n'
@@ -36,19 +36,33 @@ export function useForgot() {
   const imageCaptchaRef = ref<InstanceType<typeof ImageCaptcha> | null>(null)
   const turnstileRef = ref<InstanceType<typeof TurnstileCaptcha> | null>(null)
   let timer: number | undefined
+  let disposed = false
+  let sendRequestId = 0
+  let activeSendRequestId: number | undefined
 
   const captchaConfig = computed(() => appStore.config?.captcha || null)
   const captchaProvider = computed(() => String(captchaConfig.value?.provider || 'none'))
   const sendCodeCaptchaEnabled = computed(() => !!captchaConfig.value?.scenes?.reset_send_code && captchaProvider.value !== 'none')
   const turnstileSiteKey = computed(() => String(captchaConfig.value?.turnstile?.site_key || ''))
 
+  watch(email, () => {
+    sendRequestId += 1
+  }, { flush: 'sync' })
+
+  const stopCountdown = () => {
+    if (timer !== undefined) {
+      clearInterval(timer)
+      timer = undefined
+    }
+  }
+
   const startCountdown = () => {
+    stopCountdown()
     countdown.value = 60
     timer = window.setInterval(() => {
       countdown.value -= 1
-      if (countdown.value <= 0 && timer) {
-        clearInterval(timer)
-        timer = undefined
+      if (countdown.value <= 0) {
+        stopCountdown()
       }
     }, 1000)
   }
@@ -76,6 +90,7 @@ export function useForgot() {
   }
 
   const performSendCode = async () => {
+    if (disposed || sending.value || countdown.value > 0) return
     error.value = ''
     const normalizedEmail = email.value.trim()
     if (!normalizedEmail) {
@@ -86,8 +101,6 @@ export function useForgot() {
       error.value = t('auth.forgot.errors.emailInvalid')
       return
     }
-    if (countdown.value > 0) return
-
     if (sendCodeCaptchaEnabled.value && captchaProvider.value === 'image') {
       if (!captchaPayload.value.captcha_id || !captchaPayload.value.captcha_code) {
         error.value = t('auth.common.captchaRequired')
@@ -101,6 +114,8 @@ export function useForgot() {
       }
     }
 
+    const requestId = ++sendRequestId
+    activeSendRequestId = requestId
     sending.value = true
     try {
       await userAuthStore.sendVerifyCode({
@@ -108,8 +123,11 @@ export function useForgot() {
         purpose: 'reset',
         captcha_payload: getCaptchaPayload(),
       })
-      startCountdown()
+      if (!disposed && requestId === sendRequestId && email.value.trim() === normalizedEmail) {
+        startCountdown()
+      }
     } catch (err: any) {
+      if (disposed || requestId !== sendRequestId || email.value.trim() !== normalizedEmail) return
       error.value = err.message || t('auth.forgot.errors.sendCodeFailed')
       if (captchaProvider.value === 'image') {
         imageCaptchaRef.value?.refresh()
@@ -119,11 +137,15 @@ export function useForgot() {
         turnstileToken.value = ''
       }
     } finally {
-      sending.value = false
+      if (!disposed && activeSendRequestId === requestId) {
+        sending.value = false
+        activeSendRequestId = undefined
+      }
     }
   }
 
   const performReset = async () => {
+    if (disposed || userAuthStore.loading) return
     error.value = ''
     const normalizedEmail = email.value.trim()
     const normalizedCode = code.value.trim()
@@ -154,9 +176,11 @@ export function useForgot() {
         code: normalizedCode,
         new_password: normalizedPassword
       })
-      router.push('/auth/login')
+      if (!disposed) router.push('/auth/login')
     } catch (err: any) {
-      error.value = err.message || t('auth.forgot.errors.resetFailed')
+      if (!disposed) {
+        error.value = err.message || t('auth.forgot.errors.resetFailed')
+      }
     }
   }
 
@@ -168,10 +192,11 @@ export function useForgot() {
   })
 
   onUnmounted(() => {
-    if (timer) {
-      clearInterval(timer)
-      timer = undefined
-    }
+    disposed = true
+    sendRequestId += 1
+    handleSendCode.cancel()
+    handleReset.cancel()
+    stopCountdown()
   })
 
   return {

@@ -49,7 +49,7 @@ const shouldWarmupRoutes = () => {
         return false
     }
 
-    if (getActiveTemplate() === 'unigift' && (document.hidden || !navigator.onLine ||
+    if (getActiveTemplate() === 'unigift' && (document.hidden || !navigator.onLine || connection?.effectiveType === '3g' ||
         !['home', 'products', 'category-products', 'product-detail'].includes(String(router.currentRoute.value.name)))) {
         return false
     }

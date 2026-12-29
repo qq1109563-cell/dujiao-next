@@ -7,14 +7,14 @@
         </a>
       </RouterLink>
       <button v-if="!loading && shareUrl" ref="shareButton" type="button" class="ug-detail__share"
-        :aria-busy="copying" @click="copyProductLink">
+        :class="{ 'ug-detail__share--copied': copied }" :aria-busy="copying" @click="copyProductLink">
         <component :is="copied ? Check : Copy" :size="16" aria-hidden="true" />
         <span role="status">{{ t(copied ? 'unigift.detailExtra.copied' : 'unigift.detailExtra.copy') }}</span>
       </button>
     </div>
     <div v-if="manualLink && shareUrl" class="ug-detail__manual-link" @keydown.esc="closeManualLink">
       <label for="ug-share-url">{{ t('unigift.detailExtra.copyManually') }}</label>
-      <input id="ug-share-url" ref="linkField" :value="shareUrl" type="url" dir="ltr" readonly @click="linkField?.select()" />
+      <input id="ug-share-url" ref="linkField" :value="shareUrl" type="url" inputmode="none" dir="ltr" readonly @click="linkField?.select()" />
       <button type="button" class="ug-icon" :aria-label="t('unigift.detailExtra.closeLink')" @click="closeManualLink"><X /></button>
     </div>
     <div v-if="loading" class="ug-detail__layout ug-detail__loading" role="status">
@@ -56,7 +56,7 @@
           </div>
         </div>
 
-        <section class="ug-detail__selection" aria-labelledby="ug-detail-title">
+        <section class="ug-detail__selection" :class="{ 'ug-detail__selection--keyboard': keyboardOpen }" aria-labelledby="ug-detail-title">
           <h1 id="ug-detail-title">{{ title }}</h1>
           <button v-if="face !== null" type="button" class="ug-detail__region" :title="t('unigift.detailExtra.showRegion')"
             aria-controls="ug-region-help" :aria-expanded="regionOpen" @click="revealRegion">
@@ -99,7 +99,7 @@
               <button type="button" :aria-label="t('unigift.detail.reduce')" :disabled="quantity <= quantityEffectiveMin" @click="quantity--">
                 <Minus :size="16" aria-hidden="true" />
               </button>
-              <input id="ug-detail-quantity" type="text" inputmode="numeric" autocomplete="off" :value="quantity"
+              <input id="ug-detail-quantity" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" :value="quantity"
                 @change="updateQuantity" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" />
               <button type="button" :aria-label="t('unigift.detail.increase')"
                 :disabled="quantityEffectiveLimit !== null && quantity >= quantityEffectiveLimit" @click="quantity++">
@@ -190,6 +190,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useWindowSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -202,7 +203,7 @@ import { copyText } from '../../utils/clipboard'
 import { isDetailPriceHidden, resolveDetailPrice } from '../../utils/detailPrice'
 import { amountToCents, centsToAmount } from '../../utils/money'
 import { formatSkuSpecValues } from '../../utils/sku'
-import { appleFace, formatSale, hidePrice, loadAppleFamily, offerState, safeLink, supportLink, type Product } from './catalog'
+import { appleFace, formatSale, hidePrice, offerState, safeLink, supportLink, type Product } from './catalog'
 import FacePicker from './components/FacePicker.vue'
 import { shareArt } from './cardActions'
 import GiftArt from './components/GiftArt.vue'
@@ -331,6 +332,11 @@ function revealRegion() {
 function syncRegionOpen(event: Event) {
   regionOpen.value = (event.currentTarget as HTMLDetailsElement).open
 }
+// A hardware keyboard or a dismissed keypad can leave the quantity field focused.
+// VueUse compensates for pinch zoom when measuring the visual viewport.
+const { height: layoutHeight } = useWindowSize()
+const { height: visibleHeight } = useWindowSize({ type: 'visual' })
+const keyboardOpen = computed(() => layoutHeight.value - visibleHeight.value > 120)
 const actions = ref<HTMLElement>()
 // An error or a long translated subtotal can wrap. Reserve the actual bar height, including the iOS safe area.
 watch(actions, (bar, _, cleanup) => {
@@ -368,7 +374,7 @@ watch(() => appleFace({ slug: String(route.params.slug || '') }) !== null, async
   let current = true
   onCleanup(() => { current = false })
   try {
-    const items = await loadAppleFamily()
+    const items = await stock.loadFamily()
     if (current) family.value = items
   } catch {
     if (current) family.value = []
@@ -396,12 +402,25 @@ function returnToList(event: MouseEvent, navigate: (event: MouseEvent) => unknow
   void navigate(event)
 }
 
+let pendingFaceFocus = ''
 function chooseFace(item: Product) {
   if (item.slug !== product.value?.slug) {
+    pendingFaceFocus = faceChoices.value?.querySelector('button:focus-visible') ? item.slug : ''
     // Changing the denomination is still one visit to this product family.
     void router.replace({ name: 'product-detail', params: { slug: item.slug } })
   }
 }
+
+// The loading skeleton replaces the picker. Don't steal focus if the user moved on.
+watch(loading, busy => {
+  if (busy || !pendingFaceFocus) return
+  const slug = pendingFaceFocus
+  pendingFaceFocus = ''
+  if (slug !== product.value?.slug || document.activeElement !== document.body) return
+  const selected = faceChoices.value?.querySelector<HTMLButtonElement>('button[aria-pressed=true]')
+  selected?.focus({ preventScroll: true })
+  selected?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
 
 function revealFaces() {
   const container = faceChoices.value

@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue'
+import { readStorage, writeStorage } from './browserStorage.ts'
 
 // 用户主动点击切换后的选择。站点默认主题单独缓存，避免把默认值当成用户偏好。
 const THEME_CHOICE_KEY = 'dujiao_theme_choice'
@@ -20,22 +21,6 @@ const resolveMode = (mode: unknown): Theme => {
     if (mode === 'light' || mode === 'dark') return mode
     if (mode === 'system') return getSystemTheme()
     return 'light'
-}
-
-const readStorage = (key: string): string | null => {
-    try {
-        return localStorage.getItem(key)
-    } catch {
-        return null
-    }
-}
-
-const writeStorage = (key: string, value: string) => {
-    try {
-        localStorage.setItem(key, value)
-    } catch {
-        // 隐私模式下 localStorage 不可写，忽略即可
-    }
 }
 
 const getSavedTheme = (): Theme | null => {

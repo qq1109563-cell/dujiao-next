@@ -48,21 +48,32 @@ const channelsEmpty = computed(() => !walletOnlyPayment.value && requiresOnlineC
 const guest = computed(() => !userAuthStore.isAuthenticated)
 const mustSignIn = computed(() => guest.value && (walletOnlyPayment.value || cartItems.value.some(item => item.purchaseType === 'member')))
 const showFields = computed(() => !hasMissingPrice.value && !outOfStock.value)
-const allowSubmit = computed(() => showFields.value && canSubmit.value && !previewLoading.value && !couponRefreshing.value
-  && !walletLoading.value && !mustSignIn.value)
+const submitDisabled = computed(() => !showFields.value || mustSignIn.value || !canSubmit.value || previewLoading.value
+  || couponRefreshing.value || walletLoading.value)
+const unavailableReason = computed(() => {
+  if (hasMissingPrice.value) return t('unigift.orders.notForSale')
+  if (outOfStock.value) return t('unigift.orders.soldOut')
+  return t('unigift.orders.adjust')
+})
 const price = (parts: { integer?: string; decimal: string }) =>
   formatSale((parts.integer || '0') + parts.decimal, previewCurrency.value)
 
 function chooseChannel(id: number) {
   handleSelectChannel(paymentChannels.value.find(channel => Number(channel.id) === id))
 }
+
+const alertId = computed(() => {
+  if (previewLoading.value || couponRefreshing.value || stockChanged.value) return undefined
+  if (checkoutAlert.value && (checkoutAlert.value.level === 'error' || !channelsEmpty.value)) return 'checkout-alert'
+  return channelsEmpty.value ? 'checkout-payment-status' : undefined
+})
 </script>
 
 <template>
   <OrderPage :title="t('unigift.orders.checkOrder')" :back="back" :back-text="!isBuyNowMode ? t('cart.title') : undefined"
     :step="cartItems.length && !isBuyNowMode ? 'checkout' : undefined">
     <OrderEmpty v-if="!cartItems.length" :expired="isBuyNowMode" />
-    <div v-else class="uo-columns">
+    <div v-else class="uo-columns" :aria-busy="submitting || previewLoading || couponRefreshing || walletLoading">
       <div class="uo-stack">
         <section class="uo-panel uo-lines">
           <h2>{{ t('checkout.itemsTitle') }}</h2>
@@ -74,7 +85,7 @@ function chooseChannel(id: number) {
             </div>
             <div class="uo-line uo-title-row">
               <div>
-                <RouterLink class="uo-product-name" :to="{ name: 'product-detail', params: { slug: item.slug } }">
+                <RouterLink class="uo-product-name" :title="getLocalizedText(item.title)" :to="{ name: 'product-detail', params: { slug: item.slug } }">
                   {{ getLocalizedText(item.title) }}
                 </RouterLink>
                 <p v-if="appleFace(item)" class="uo-note">{{ t('unigift.shopV3.usd') }} US${{ appleFace(item) }} × {{ item.quantity }}</p>
@@ -104,7 +115,7 @@ function chooseChannel(id: number) {
             <p v-if="walletOnlyPayment" class="uo-warning">{{ t('payment.walletOnlyHint') }}</p>
             <template v-else-if="!mustSignIn">
               <OrderGuestFields v-model:email="guestEmail" v-model:secret="guestPassword" creating
-                :invalid-email="!guestEmailValid" :disabled="submitting" />
+                :invalid-email="!guestEmailValid" :disabled="submitting" :show-errors="submitAttempted" />
               <p class="uo-note">{{ t('unigift.orders.guestInfo') }}</p>
               <div v-if="guestCaptchaEnabled" class="uo-field uo-captcha" role="group" :aria-label="t('auth.common.captchaLabel')">
                 {{ t('auth.common.captchaLabel') }}
@@ -122,7 +133,7 @@ function chooseChannel(id: number) {
           <details v-if="!isResellerTenant && !mustSignIn" class="uo-panel uo-coupon">
             <summary class="uo-line">
               <span class="uo-actions"><Tag aria-hidden="true" :size="17" />{{ t('checkout.couponTitle') }}</span>
-              <span v-if="couponCode.trim()">{{ couponCode }}</span><ChevronDown aria-hidden="true" :size="16" />
+              <span v-if="couponCode.trim()" class="uo-coupon-code">{{ couponCode }}</span><ChevronDown aria-hidden="true" :size="16" />
             </summary>
             <input v-model="couponCode" class="uo-input" :placeholder="t('checkout.couponPlaceholder')"
               :aria-label="t('checkout.couponTitle')" :disabled="submitting" autocomplete="off" />
@@ -133,8 +144,11 @@ function chooseChannel(id: number) {
               :wallet-balance="formatPrice(walletBalance, previewCurrency)" :wallet-paid="expectedWalletPaidDisplay"
               :online-paid="expectedOnlinePayDisplay" :insufficient="expectedOnlinePayCents > 0" />
             <p v-if="!requiresOnlineChannel" class="uo-note">{{ t('checkout.walletCoversAll') }}</p>
-            <p v-else-if="channelsEmpty" class="uo-note">{{ previewLoading ? t('common.loading') : t('checkout.noPaymentChannels') }}</p>
-            <fieldset v-else-if="!walletOnlyPayment" :disabled="submitting" :aria-label="t('checkout.paymentMethod')">
+            <p v-else-if="channelsEmpty" id="checkout-payment-status" class="uo-note" role="status" aria-live="polite">
+              {{ previewLoading ? t('common.loading') : t('checkout.noPaymentChannels') }}
+            </p>
+            <fieldset v-else-if="!walletOnlyPayment" :disabled="submitting">
+              <legend class="sr-only">{{ t('checkout.paymentMethod') }}</legend>
               <PaymentChannelSelector ink :channels="paymentChannels" :model-value="selectedChannelId"
                 :show-balance-option="showBalanceOption" :is-channel-disabled-for-amount="isChannelDisabledForAmount"
                 :channel-amount-limit-hint="channelAmountLimitHint" @update:model-value="chooseChannel" />
@@ -156,16 +170,18 @@ function chooseChannel(id: number) {
           <p class="uo-line uo-total" aria-live="polite">{{ t('checkout.previewTotal') }}<strong>{{ formatSale(previewTotal, previewCurrency) }}</strong></p>
         </template>
         <template v-if="!showFields">
-          <p class="uo-warning" role="status">{{ hasMissingPrice ? t('unigift.orders.notForSale') : t('unigift.orders.adjust') }}</p>
+          <p class="uo-warning" role="status">{{ unavailableReason }}</p>
           <RouterLink :to="back" class="ug-button">{{ t('unigift.orders.changeItems') }}</RouterLink>
         </template>
         <template v-else-if="!mustSignIn">
           <p v-if="previewLoading || couponRefreshing" class="uo-note" role="status">{{ previewStatusText }}</p>
           <p v-else-if="stockChanged" class="uo-warning" role="alert">{{ t('unigift.orders.soldOut') }}</p>
-          <p v-else-if="checkoutAlert && (checkoutAlert.level === 'error' || !channelsEmpty)" role="status"
-            :class="checkoutAlert.level === 'error' ? 'uo-error' : 'uo-note'">{{ checkoutAlert.message }}</p>
+          <p v-else-if="checkoutAlert && (checkoutAlert.level === 'error' || !channelsEmpty)" id="checkout-alert"
+            :role="checkoutAlert.level === 'error' ? 'alert' : 'status'"
+            :aria-live="checkoutAlert.level === 'error' ? 'assertive' : 'polite'" aria-atomic="true"
+            :class="checkoutAlert.level === 'error' ? 'uo-error uo-alert' : 'uo-warning uo-alert'">{{ checkoutAlert.message }}</p>
           <RouterLink v-if="stockChanged" :to="back" class="ug-button ug-button--quiet">{{ t('unigift.orders.changeItems') }}</RouterLink>
-          <button class="ug-button" type="button" :disabled="!allowSubmit" @click="allowSubmit && handleSubmit()">
+          <button class="ug-button" type="button" :disabled="submitDisabled" @click="handleSubmit" :aria-describedby="alertId">
             {{ submitting ? t('checkout.submitting') : t('checkout.submitButton') }}
           </button>
         </template>
@@ -173,3 +189,17 @@ function chooseChannel(id: number) {
     </div>
   </OrderPage>
 </template>
+
+<style scoped>
+.uo-product-name,
+.uo-alert,
+.uo-coupon-code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.uo-coupon-code {
+  min-width: 0;
+  max-width: 100%;
+  text-align: right;
+}
+</style>

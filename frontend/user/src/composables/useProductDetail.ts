@@ -5,6 +5,7 @@ import { useHead } from '@unhead/vue'
 import { useAppStore } from '../stores/app'
 import { productAPI } from '../api'
 import { getImageUrl } from '../utils/image'
+import { productCanonical, productOffer, publicBase, publicImage, socialImageTags } from '../utils/shareMetadata'
 import { useCartStore } from '../stores/cart'
 import { useBuyNowStore } from '../stores/buyNow'
 import { useUserAuthStore } from '../stores/userAuth'
@@ -380,7 +381,7 @@ export function useProductDetail(options: {
     return '/products'
   })
 
-  const images = computed(() => {
+  const imagePaths = computed<string[]>(() => {
     if (!product.value?.images) return []
     let imageArray: string[] = []
     if (Array.isArray(product.value.images)) {
@@ -388,8 +389,9 @@ export function useProductDetail(options: {
     } else if (product.value.images.images && Array.isArray(product.value.images.images)) {
       imageArray = product.value.images.images
     }
-    return imageArray.map(img => getImageUrl(img))
+    return imageArray
   })
+  const images = computed(() => imagePaths.value.map(img => getImageUrl(img)))
 
   const skuDisplayText = (sku: any) => {
     return buildSkuDisplayText({
@@ -631,34 +633,30 @@ export function useProductDetail(options: {
     }
   }
 
-  const canonicalUrl = computed(() => {
-    if (!product.value?.slug) return ''
-    const fromConfig = String(appStore.config?.brand?.site_url || '').trim().replace(/\/+$/, '')
-    const base = fromConfig || window.location.origin.replace(/\/+$/, '')
-    return `${base}/products/${product.value.slug}`
-  })
+  const baseUrl = computed(() => publicBase(String(appStore.config?.brand?.site_url || ''), window.location.origin))
+  const canonicalUrl = computed(() => productCanonical(baseUrl.value, product.value?.slug || ''))
 
   const seoDescription = computed(() => {
     const raw = product.value?.seo_meta?.description
     return getLocalizedText(raw) || (typeof raw === 'string' ? raw : '') || getLocalizedText(product.value?.description)
   })
   const shareImages = computed(() => {
-    const paths: string[] = [...images.value]
+    const paths = [...imagePaths.value]
     if (product.value && options.shareImage) {
       const image = options.shareImage(appStore.config?.brand?.site_name, product.value.slug, paths[0] || '')
       if (image) paths[0] = image
     }
-    return paths.map(path => {
-      try { return new URL(path, canonicalUrl.value).href } catch { return path }
-    })
+    return paths.map(path => publicImage(path || '', baseUrl.value, import.meta.env.VITE_API_BASE_URL)).filter(Boolean)
+  })
+  const siteName = computed(() => appStore.config?.seo?.title?.[appStore.locale]?.trim() || appStore.config?.brand?.site_name)
+  const pageTitle = computed(() => {
+    if (!product.value) return ''
+    const title = getLocalizedText(product.value.title)
+    const brand = siteName.value
+    return options.shareImage && brand && title && title !== brand ? title + ' - ' + brand : title
   })
   useHead({
-    title: () => {
-      if (!product.value) return ''
-      const brand = getLocalizedText(appStore.config?.seo?.title) || appStore.config?.brand?.site_name
-      const title = getLocalizedText(product.value.title)
-      return options.hidePrice && brand && title !== brand ? title + ' - ' + brand : title
-    },
+    title: () => pageTitle.value,
     link: () => {
       if (!canonicalUrl.value) return []
       return [{ rel: 'canonical', href: canonicalUrl.value }]
@@ -673,28 +671,20 @@ export function useProductDetail(options: {
       if (seoDescription.value) tags.push({ name: 'description', content: seoDescription.value })
 
       tags.push({ property: 'og:type', content: 'product' })
-      if (product.value.title) {
-        tags.push({ property: 'og:title', content: getLocalizedText(product.value.title) })
-      }
+      tags.push({ property: 'og:locale', content: appStore.locale.replace('-', '_') })
+      if (siteName.value) tags.push({ property: 'og:site_name', content: siteName.value })
+      if (pageTitle.value) tags.push({ property: 'og:title', content: pageTitle.value })
       if (seoDescription.value) {
         tags.push({ property: 'og:description', content: seoDescription.value })
-      }
-      if (shareImages.value.length > 0) {
-        tags.push({ property: 'og:image', content: shareImages.value[0] })
       }
       if (canonicalUrl.value) {
         tags.push({ property: 'og:url', content: canonicalUrl.value })
       }
 
-      tags.push({ name: 'twitter:card', content: 'summary_large_image' })
-      if (product.value.title) {
-        tags.push({ name: 'twitter:title', content: getLocalizedText(product.value.title) })
-      }
+      tags.push(...socialImageTags(shareImages.value[0] || '', pageTitle.value))
+      if (pageTitle.value) tags.push({ name: 'twitter:title', content: pageTitle.value })
       if (seoDescription.value) {
         tags.push({ name: 'twitter:description', content: seoDescription.value })
-      }
-      if (shareImages.value.length > 0) {
-        tags.push({ name: 'twitter:image', content: shareImages.value[0] })
       }
 
       return tags
@@ -703,25 +693,19 @@ export function useProductDetail(options: {
       if (!product.value) return []
       const title = getLocalizedText(product.value.title)
       const description = seoDescription.value
-      const priceAmount = product.value.price_amount || '0'
-      const currency = siteCurrency.value || 'CNY'
+      if (!title) return []
+      const available = product.value.stock_status !== 'out_of_stock' && !product.value.is_sold_out &&
+        (!options.hidePrice || activeSkus.value.some((sku: any) => {
+          const stock = skuAvailableStock(sku)
+          return isSkuPurchasable(sku) && (stock === null || stock >= quantityEffectiveMin.value)
+        }))
 
       const jsonLd: Record<string, any> = {
         '@context': 'https://schema.org',
         '@type': 'Product',
         name: title,
-        url: canonicalUrl.value || window.location.href,
-      }
-      if (!priceHidden.value) {
-        jsonLd.offers = {
-          '@type': 'Offer',
-          price: priceAmount,
-          priceCurrency: currency,
-          availability: product.value.stock_status === 'out_of_stock' || product.value.is_sold_out ||
-            (options.hidePrice && !activeSkus.value.some(isSkuPurchasable))
-            ? 'https://schema.org/OutOfStock'
-            : 'https://schema.org/InStock',
-        }
+        url: canonicalUrl.value || undefined,
+        offers: productOffer(product.value.price_amount, siteCurrency.value, priceHidden.value, available),
       }
       if (description) jsonLd.description = description
       if (shareImages.value.length > 0) jsonLd.image = shareImages.value
@@ -730,6 +714,7 @@ export function useProductDetail(options: {
       }
 
       return [{
+        key: 'product-json-ld',
         type: 'application/ld+json',
         innerHTML: JSON.stringify(jsonLd),
       }]

@@ -64,16 +64,16 @@ import { useHead } from '@unhead/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/app'
 import { getActiveTemplate, hasTemplateHint, rememberTemplate } from './templates/registry'
-import Navbar from './components/Navbar.vue'
-import Footer from './components/Footer.vue'
 import Loading from './components/Loading.vue'
 import Toast from './components/Toast.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
-import BackToTop from './components/BackToTop.vue'
-import MobileBottomNav from './components/MobileBottomNav.vue'
 
-// 独立模板外壳按需加载，classic 用户不会拉取其 chunk/样式
+// Load the selected storefront shell without downloading unused template navigation.
+const Navbar = defineAsyncComponent(() => import('./components/Navbar.vue'))
+const Footer = defineAsyncComponent(() => import('./components/Footer.vue'))
+const BackToTop = defineAsyncComponent(() => import('./components/BackToTop.vue'))
+const MobileBottomNav = defineAsyncComponent(() => import('./components/MobileBottomNav.vue'))
 const VaultLayout = defineAsyncComponent(() => import('./templates/vault/layout/VaultLayout.vue'))
 const AtelierLayout = defineAsyncComponent(() => import('./templates/atelier/layout/AtelierLayout.vue'))
 const UnigiftLayout = defineAsyncComponent(() => import('./templates/unigift/layout/UnigiftLayout.vue'))

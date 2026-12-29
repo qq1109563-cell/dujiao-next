@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
 import { ChevronLeft, ChevronRight, CircleCheck, CircleUserRound, LifeBuoy, LogOut, ReceiptText, ShieldCheck } from 'lucide-vue-next'
@@ -27,7 +27,7 @@ const auth = useUserAuthStore()
 const { t } = useI18n()
 const center = usePersonalCenter(() => props.section)
 const { userProfileStore: profile, visibleSectionItems, currentSection, globalAlert, levelName,
-  emailVerifiedLabel, emailVerifiedVariant, switchSection } = center
+  emailVerifiedLabel, emailVerifiedVariant, switchSection, retryInitialize } = center
 // Do not present a hidden tenant feature, including when opened from an old bookmark.
 const active = computed(() => visibleSectionItems.value.find(item => item.key === currentSection.value))
 const section = computed(() => active.value?.key ?? 'overview')
@@ -46,20 +46,6 @@ function label(key: PersonalSection) {
 const title = computed(() => overview.value ? t('navbar.personalCenter') : label(section.value))
 useHead({ title: () => t('navbar.personalCenter') + ' · ' + label(section.value) })
 
-// The shared store returns false on a request failure as well as clearing the list.
-// Observe the result so an outage cannot be mistaken for an account with no orders.
-const recentFailed = ref(false)
-const awaitingOrders = ref(true)
-profile.$onAction(({ name, after }) => {
-  if (name !== 'loadRecentOrders') return
-  after(ok => {
-    recentFailed.value = ok === false
-    awaitingOrders.value = false
-  })
-})
-async function retryProfile() {
-  if (await profile.loadProfile()) globalAlert.value = null
-}
 </script>
 
 <template>
@@ -74,7 +60,7 @@ async function retryProfile() {
     </header>
     <Alert v-if="globalAlert" :variant="pageAlertVariant(globalAlert.level)" :class="pageAlertToneClass(globalAlert.level)">
       <AlertDescription>{{ globalAlert.message }}</AlertDescription>
-      <button class="ug-link" type="button" :disabled="profile.loadingProfile" @click="retryProfile">{{ t('errorBoundary.retry') }}</button>
+      <button class="ug-link" type="button" :disabled="profile.loadingProfile || profile.loadingOrders" @click="retryInitialize">{{ t('errorBoundary.retry') }}</button>
     </Alert>
     <div class="um-layout">
       <RouterLink class="um-identity um-surface" to="/me/profile" :aria-label="t('personalCenter.tabs.profile')">
@@ -92,8 +78,8 @@ async function retryProfile() {
 
       <div class="um-content pc-panels">
         <template v-if="overview">
-          <div v-if="awaitingOrders || profile.loadingProfile" class="theme-skeleton um-loading" role="status"><span class="sr-only">{{ t('common.loading') }}</span></div>
-          <MemberOrders v-else-if="auth.isAuthenticated" :failed="recentFailed" />
+          <div v-if="profile.loadingProfile && !account" class="theme-skeleton um-loading" role="status"><span class="sr-only">{{ t('common.loading') }}</span></div>
+          <MemberOrders v-else-if="auth.isAuthenticated" />
           <MemberReminders />
           <MemberBenefits v-if="account" :center="center" />
         </template>

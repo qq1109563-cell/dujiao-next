@@ -14,23 +14,34 @@ const sizes = computed(() => props.expanded ? '600px' : props.compact ? '(max-wi
   : props.stacked ? '(max-width: 480px) 25vw, (max-width: 760px) 114px, min(12vw, 150px)'
     : '(max-width: 880px) 28vw, min(15vw, 185px)')
 const source = computed(() => getFirstImageUrl(props.product.images))
-const custom = computed(() => source.value && !source.value.endsWith('/store/apple-gift-card.png'))
-const failed = ref(false)
-watch(source, () => { failed.value = false })
+const custom = computed(() => Boolean(source.value && !source.value.endsWith('/store/apple-gift-card.png')))
+const failedCustomSource = ref('')
+const failedArtSource = ref('')
+watch([source, face, () => props.product.slug], () => {
+  failedCustomSource.value = ''
+  failedArtSource.value = ''
+}, { flush: 'sync' })
+function failCustom(url: string) {
+  if (url && url === source.value) failedCustomSource.value = url
+}
+function failArt(url: string | undefined) {
+  if (url && url === art.value.full) failedArtSource.value = url
+}
 const art = computed(() => {
   const name = (designs[face.value ?? 0] ?? 'geode') + '.webp'
   const full = assets['../art/' + name]
   const sources = [176, 336].map(w => assets['../art/' + w + '/' + name] + ' ' + w + 'w')
   return { full, srcset: [...sources, full + ' 600w'].join(', ') }
 })
+const artKey = computed(() => `${props.product.slug}:${source.value}:${face.value ?? 'generic'}`)
 </script>
 
 <template>
-  <div class="ug-art" :class="{ 'ug-art--stack': stacked, 'ug-art--small': compact }" :data-face="face" aria-hidden="true">
-    <div :key="product.slug" class="ug-sheet ug-sheet--front">
-      <img v-if="custom && !failed" :src="source" alt="" class="ug-art__custom" @error="failed = true" />
-      <template v-else-if="face">
-        <img :sizes="sizes" :srcset="art.srcset" :src="art.full" alt="" width="600" height="600" :loading="compact ? 'lazy' : 'eager'" :fetchpriority="compact ? 'low' : 'high'" />
+  <div :key="artKey" class="ug-art" :class="{ 'ug-art--stack': stacked, 'ug-art--small': compact }" :data-face="face" aria-hidden="true">
+    <div class="ug-sheet ug-sheet--front">
+      <img v-if="custom && failedCustomSource !== source" :src="source" alt="" class="ug-art__custom" decoding="async" :loading="compact ? 'lazy' : 'eager'" :fetchpriority="compact ? 'low' : 'high'" @error="failCustom(source)" />
+      <template v-else-if="face && failedArtSource !== art.full">
+        <img :sizes="sizes" :srcset="art.srcset" :src="art.full" alt="" width="600" height="600" decoding="async" :loading="compact ? 'lazy' : 'eager'" :fetchpriority="compact ? 'low' : 'high'" @error="failArt(art.full)" />
         <span v-if="!compact" class="ug-art__amount">${{ face }}</span>
       </template>
       <Gift v-else :size="32" />

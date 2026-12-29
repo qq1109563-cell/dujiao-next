@@ -1,13 +1,17 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { defineStore } from 'pinia'
+import { useUserAuthStore } from '../../stores/userAuth'
 import { useAppStore } from '../../stores/app'
-import { loadAppleFamily, type Product } from './catalog'
+import { createFamilyLoader, type Product } from './catalog'
 import { findRestocked, readWatches, refreshWatched, WATCH_INTERVAL, WATCH_STORAGE } from './watchlist'
 
 // No contact details, push subscription or background service. Store the selected
 // public slugs locally, check the public catalog only while the shop is visible.
 export const useStockWatch = defineStore('unigift-watch', () => {
   const app = useAppStore()
+  const auth = useUserAuthStore()
+  const family = createFamilyLoader()
+  watch([() => app.locale, () => auth.user?.id, () => auth.isAuthenticated], family.invalidate, { flush: 'sync' })
   const watched = ref<string[]>([])
   const sessionOnly = ref(false)
   const latest = shallowRef<Product[]>([])
@@ -18,8 +22,10 @@ export const useStockWatch = defineStore('unigift-watch', () => {
   }
   const arrivals = computed(() => findRestocked(latest.value, watched.value, app.config?.currency || 'CNY'))
   function restore() {
-    if (sessionOnly.value) return
-    try { watched.value = readWatches(localStorage.getItem(WATCH_STORAGE)) }
+    try {
+      watched.value = readWatches(localStorage.getItem(WATCH_STORAGE))
+      sessionOnly.value = false
+    }
     catch { sessionOnly.value = true }
   }
   function toggle(slug: string) {
@@ -30,7 +36,7 @@ export const useStockWatch = defineStore('unigift-watch', () => {
       sessionOnly.value = false
     } catch { sessionOnly.value = true }
   }
-  return { watched, sessionOnly, arrivals, latest, status, retries, retry, restore, toggle }
+  return { loadFamily: family.fetch, invalidateFamily: family.invalidate, watched, sessionOnly, arrivals, latest, status, retries, retry, restore, toggle }
 })
 
 export function useWatchedCatalog(items: Ref<Product[]>) {
@@ -41,10 +47,14 @@ export function useWatchedCatalog(items: Ref<Product[]>) {
   return store
 }
 
-export function useStockChecks() {
+export function useStockChecks(loadCatalog?: () => Promise<Product[]>) {
   const store = useStockWatch()
-  const active = ref(false)
-  function visibility() { active.value = !document.hidden && navigator.onLine }
+  const visible = ref(false)
+  const online = ref(true)
+  function visibility() {
+    visible.value = !document.hidden
+    online.value = navigator.onLine
+  }
   function sync(event: StorageEvent) { if (!event.key || event.key === WATCH_STORAGE) store.restore() }
   onMounted(() => {
     store.restore()
@@ -60,17 +70,18 @@ export function useStockChecks() {
     window.removeEventListener('offline', visibility)
     window.removeEventListener('storage', sync)
   })
-  watch([active, () => store.watched.length > 0, () => store.retries], ([visible, subscribed], _, cleanup) => {
+  watch([visible, online, () => store.watched.join('|'), () => store.retries], ([isVisible, isOnline, watchKey], _, cleanup) => {
+    const subscribed = Boolean(watchKey)
     store.latest = []
-    store.status = subscribed && !navigator.onLine ? 'offline' : 'idle'
-    if (!visible || !subscribed) return
+    store.status = subscribed && !isOnline ? 'offline' : 'idle'
+    if (!isVisible || !isOnline || !subscribed) return
     let disposed = false
     let timer: number | undefined
-    cleanup(() => { disposed = true; window.clearTimeout(timer) })
+    cleanup(() => { disposed = true; window.clearTimeout(timer); store.invalidateFamily() })
     async function check() {
       store.status = 'checking'
       try {
-        const items = await loadAppleFamily()
+        const items = await (loadCatalog ?? store.loadFamily)()
         if (disposed) return
         store.latest = items
         store.status = 'ready'

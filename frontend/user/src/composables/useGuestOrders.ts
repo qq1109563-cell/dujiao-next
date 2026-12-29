@@ -21,12 +21,35 @@ export function useGuestOrders() {
   const orders = ref<any[]>([])
   const listPageSize = 20
   let requestId = 0
+  const lastRequestedPage = ref(1)
+  const failedPage = ref<number | null>(null)
   const pagination = ref({
     page: 1,
     page_size: listPageSize,
     total: 0,
     total_page: 1,
   })
+
+  type GuestOrderQuery = {
+    email: string
+    orderPassword: string
+    orderNo: string
+  }
+
+  const currentQuery = (): GuestOrderQuery => ({
+    email: email.value,
+    orderPassword: orderPassword.value,
+    orderNo: orderNo.value,
+  })
+
+  const resetPagination = () => {
+    pagination.value = {
+      page: 1,
+      page_size: listPageSize,
+      total: 0,
+      total_page: 1,
+    }
+  }
 
   const loadSavedAuth = () => {
     savedAuth.value = loadGuestOrderAuth()
@@ -55,12 +78,9 @@ export function useGuestOrders() {
     orderPassword.value = ''
     orderNo.value = ''
     orders.value = []
-    pagination.value = {
-      page: 1,
-      page_size: listPageSize,
-      total: 0,
-      total_page: 1,
-    }
+    lastRequestedPage.value = 1
+    failedPage.value = null
+    resetPagination()
     error.value = ''
   }
 
@@ -71,18 +91,22 @@ export function useGuestOrders() {
       return
     }
     persistAuth()
-    await debouncedLoadOrders(1)
+    orders.value = []
+    lastRequestedPage.value = 1
+    failedPage.value = null
+    resetPagination()
+    await queueLoadOrders(1)
   }
 
-  const loadOrders = async (page: number) => {
+  const loadOrders = async (page: number, query: GuestOrderQuery) => {
     const current = ++requestId
     loading.value = true
     error.value = ''
     try {
       const response = await guestOrderAPI.list({
-        email: email.value,
-        order_password: orderPassword.value,
-        order_no: orderNo.value || undefined,
+        email: query.email,
+        order_password: query.orderPassword,
+        order_no: query.orderNo || undefined,
         page,
         // The exact-number endpoint always responds with a one-item page.
         page_size: listPageSize,
@@ -90,12 +114,13 @@ export function useGuestOrders() {
       if (current !== requestId) return
       orders.value = response.data.data || []
       pagination.value = response.data.pagination || pagination.value
-      if (orderNo.value && orders.value.length === 0) {
+      failedPage.value = null
+      if (query.orderNo && orders.value.length === 0) {
         error.value = t('guestOrders.errors.notFound')
       }
     } catch (err: any) {
       if (current !== requestId) return
-      orders.value = []
+      failedPage.value = page
       error.value = err.message || t('guestOrders.errors.searchFailed')
     } finally {
       if (current === requestId) loading.value = false
@@ -103,6 +128,22 @@ export function useGuestOrders() {
   }
 
   const debouncedLoadOrders = debounceAsync(loadOrders, 300)
+
+  const queueLoadOrders = (page: number) => {
+    // Invalidate an in-flight response as soon as a new lookup is queued. This
+    // keeps a slower previous search from replacing the current exact search.
+    requestId++
+    loading.value = true
+    lastRequestedPage.value = page
+    return debouncedLoadOrders(page, currentQuery())
+  }
+
+  const retryLoadOrders = () => {
+    if (!email.value || !orderPassword.value) return Promise.resolve(undefined)
+    error.value = ''
+    failedPage.value = null
+    return queueLoadOrders(lastRequestedPage.value)
+  }
 
   const emptyMessage = computed(() => {
     if (orderNo.value) {
@@ -113,7 +154,9 @@ export function useGuestOrders() {
 
   const changePage = (page: number) => {
     if (page < 1 || page > pagination.value.total_page) return
-    debouncedLoadOrders(page)
+    error.value = ''
+    failedPage.value = null
+    return queueLoadOrders(page)
   }
 
   const statusLabel = (status: string) => orderStatusLabel(t, status)
@@ -165,7 +208,7 @@ export function useGuestOrders() {
   onMounted(() => {
     loadSavedAuth()
     if (hasSavedAuth.value) {
-      debouncedLoadOrders(1)
+      queueLoadOrders(1)
     }
   })
 
@@ -186,6 +229,8 @@ export function useGuestOrders() {
     hasSavedAuth,
     clearSaved,
     handleSearch,
+    retryLoadOrders,
+    failedPage,
     emptyMessage,
     changePage,
     statusLabel,

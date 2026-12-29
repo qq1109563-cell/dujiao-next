@@ -7,6 +7,7 @@ import { getLocalizedText } from '../utils/resellerSiteConfig'
 import { initTheme } from '../utils/theme'
 import { detectLocale, setI18nLocale } from '../i18n'
 import { useHead } from '@unhead/vue'
+import { writeStorage } from '../utils/browserStorage'
 
 export const useAppStore = defineStore('app', () => {
     // 与 vue-i18n 复用同一套语言检测逻辑，避免首次访问时
@@ -26,10 +27,10 @@ export const useAppStore = defineStore('app', () => {
     const canAccessResellerConsole = computed(() => !!config.value && !isResellerTenant.value)
 
     // 设置语言：同时驱动 vue-i18n（内部按需加载语言包）
-    const setLocale = (newLocale: string) => {
+    const setLocale = async (newLocale: string) => {
+        if (!await setI18nLocale(newLocale)) return
         locale.value = newLocale
-        localStorage.setItem('locale', newLocale)
-        void setI18nLocale(newLocale)
+        writeStorage('locale', newLocale)
     }
 
     // 全局 head 默认值（标题/描述/keywords/favicon/html lang）。

@@ -56,7 +56,7 @@ async function once(action: () => Promise<unknown>) {
       <RouterLink class="ug-button" :to="backLink">{{ t('payment.backToOrders') }}</RouterLink>
     </section>
     <div v-else-if="loading" class="theme-skeleton uo-loading" role="status"><span class="sr-only">{{ t('common.loading') }}</span></div>
-    <form v-else-if="showGuestAuthForm" class="uo-panel uo-stack uo-narrow" @submit.prevent="once(handleGuestAuthSubmit)">
+    <form v-else-if="showGuestAuthForm" class="uo-panel uo-stack uo-narrow" :aria-busy="busy" @submit.prevent="once(handleGuestAuthSubmit)">
       <h2>{{ t('unigift.orders.verify') }}</h2>
       <p class="uo-note">{{ t('unigift.orders.verifyHelp') }}</p>
       <OrderGuestFields v-model:email="guestAuth.email" v-model:secret="guestAuth.order_password" :disabled="busy" />
@@ -67,7 +67,7 @@ async function once(action: () => Promise<unknown>) {
       <h2>{{ t('payment.orderNotFound') }}</h2>
       <button type="button" class="ug-button" :disabled="busy" @click="once(handleRefresh)">{{ t('errorBoundary.retry') }}</button>
     </section>
-    <section v-else-if="state !== 'pay'" class="uo-panel uo-blank uo-pay-finish" aria-live="polite">
+    <section v-else-if="state !== 'pay'" class="uo-panel uo-blank uo-pay-finish" :aria-live="state === 'expired' || state === 'canceled' ? 'assertive' : 'polite'" aria-atomic="true">
       <CircleCheck v-if="['paid', 'fulfilling', 'partially_delivered', 'completed', 'delivered'].includes(order.status)"
         class="uo-paid-mark" aria-hidden="true" :size="46" :stroke-width="1.65" />
       <h2 v-if="state === 'canceled'">{{ t('payment.orderCanceled') }}</h2>
@@ -94,12 +94,13 @@ async function once(action: () => Promise<unknown>) {
         </span>
       </div>
       <div class="uo-stack">
-        <section v-if="showResultView" class="uo-panel uo-stack">
+        <section v-if="showResultView" class="uo-panel uo-stack" role="region" :aria-busy="pollingActive" :aria-label="paymentResultTitle">
           <div class="uo-line">
             <h2>{{ paymentResultTitle }}</h2>
             <span class="uo-note">{{ resultChannelName }}</span>
           </div>
           <p class="uo-note">{{ paymentGuideTip }}</p>
+          <p v-if="pollingActive" class="uo-note" role="status" aria-live="polite">{{ t('payment.pollingHint') }}</p>
           <OrderPaymentCode :key="paymentResult?.payment_id || paymentResult?.id" :show-qr="showQRCode" :qr-image="qrImageUrl"
             :fallback="qrUsingPayLinkFallback" :details="cryptoPaymentDetails" :wallet="cryptoWalletAddress"
             :copied="walletAddressCopied" @copy="handleCopyWalletAddress" />
@@ -168,7 +169,7 @@ async function once(action: () => Promise<unknown>) {
         <p v-if="!showResultView && requiresOnlineChannel && selectedChannelId" class="uo-line">{{ t('payment.methodLabel') }}<strong>{{ selectedChannelName }}</strong></p>
         <p class="uo-line uo-total">{{ t('payment.payableAmountLabel') }}<strong>{{ payableAmountDisplay }}</strong></p>
         <p v-if="expiresAtMs" class="uo-note">{{ t('payment.expiresAt') }} {{ formatDate(new Date(expiresAtMs).toISOString()) }}</p>
-        <p v-if="paymentAlert" role="status" :class="paymentAlert.level === 'error' ? 'uo-error' : paymentAlert.level === 'warning' ? 'uo-warning' : 'uo-note'">{{ paymentAlert.message }}</p>
+        <p v-if="paymentAlert" :role="paymentAlert.level === 'error' ? 'alert' : 'status'" aria-live="polite" :class="paymentAlert.level === 'error' ? 'uo-error' : paymentAlert.level === 'warning' ? 'uo-warning' : 'uo-note'">{{ paymentAlert.message }}</p>
         <p v-if="pollingActive" class="uo-note">{{ t('payment.pollingHint') }}</p>
         <button v-if="!showResultView" type="button" class="ug-button" :disabled="!canPay" @click="canPay && once(handlePayment)">
           {{ busy ? t('payment.submitting') : t('payment.submitButton') }}

@@ -32,11 +32,11 @@ onBeforeUnmount(() => {
   <div class="ug-access__field">
     <label for="ug-access-secret">{{ label }}</label>
     <div class="ug-access__secret">
-      <input id="ug-access-secret" v-model="value" name="password" :type="visible ? 'text' : 'password'" required
+      <input id="ug-access-secret" v-model="value" name="password" :type="visible ? 'text' : 'password'" required enterkeyhint="done"
         :placeholder="placeholder" :autocomplete="creating ? 'new-password' : 'current-password'" autocapitalize="off" autocorrect="off"
         :spellcheck="false" :aria-invalid="!!error" :aria-describedby="error ? 'ug-access-secret-error' : undefined"
         :readonly="busy" @blur="emit('blur')" />
-      <button type="button" aria-controls="ug-access-secret" :disabled="busy" @click="visible = !visible"
+      <button type="button" aria-controls="ug-access-secret" :aria-pressed="visible" :disabled="busy" @click="visible = !visible"
         :aria-label="t(visible ? 'auth.common.hidePassword' : 'auth.common.showPassword')">
         <component :is="visible ? EyeOff : Eye" :size="18" aria-hidden="true" />
       </button>

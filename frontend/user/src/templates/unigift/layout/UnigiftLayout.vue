@@ -48,11 +48,14 @@ const mode = ref<'language' | 'menu' | 'search' | 'account' | 'watches'>('menu')
 const phrase = computed(() => typeof route.query.q === 'string' ? route.query.q : '')
 const langIndex = computed(() => Math.max(0, languages.indexOf(app.locale)))
 const panelTitle = computed(() => t({ language: 'navbar.selectLanguage', search: 'unigift.search', menu: 'unigift.menu', account: 'navbar.personalCenter', watches: 'unigift.store.alerts' }[mode.value]))
+const productsActive = computed(() => route.path.startsWith('/products') || route.name === 'category-products')
+const ordersActive = computed(() => /^(guest-orders|guest-order-detail|order-detail|recharge-order-detail|personal-center-orders)$/.test(String(route.name)))
+const accountActive = computed(() => route.path.startsWith('/me') && !ordersActive.value)
 const tabs = computed(() => [
   { to: '/', text: t('unigift.home'), icon: House, active: route.name === 'home' },
-  { to: '/products', text: t('unigift.store.products'), icon: LayoutGrid, active: ['category-products','products'].includes(String(route.name)) },
-  { to: orderPath.value, text: t('unigift.lookup'), icon: ReceiptText, active: /^(guest-order|order-detail|personal-center-orders)/.test(String(route.name)) },
-  { to: profilePath.value, text: t('unigift.my'), icon: CircleUserRound, active: route.path.startsWith('/me') && route.path !== '/me/orders' },
+  { to: '/products', text: t('unigift.store.products'), icon: LayoutGrid, active: productsActive.value },
+  { to: orderPath.value, text: t('unigift.lookup'), icon: ReceiptText, active: ordersActive.value },
+  { to: profilePath.value, text: t('unigift.my'), icon: CircleUserRound, active: accountActive.value },
 ])
 
 let trigger: HTMLElement | null = null
@@ -68,7 +71,8 @@ async function onClose() {
   await nextTick()
   if (!panel.value || panel.value.open || route.fullPath !== origin) return
   if (document.activeElement !== document.body && !panel.value.contains(document.activeElement)) return
-  const button = target?.isConnected ? target : document.querySelector<HTMLElement>('.ug-quicksearch')
+  const candidates = [target, ...Array.from(document.querySelectorAll<HTMLElement>('.ug-tools button, .ug-tools a'))]
+  const button = candidates.find(candidate => candidate?.isConnected && candidate.getClientRects().length)
   button?.focus({ preventScroll: true })
 }
 async function openMenu(next: typeof mode.value, event: MouseEvent) {
@@ -80,7 +84,7 @@ async function openMenu(next: typeof mode.value, event: MouseEvent) {
   searchOpen.value = next === 'search'
   await nextTick()
   if (!panel.value?.open) panel.value?.showModal()
-  else panel.value.querySelector<HTMLButtonElement>('.ug-dialog__heading button')?.focus()
+  if (next !== 'search') panel.value?.querySelector<HTMLButtonElement>('.ug-dialog__heading button')?.focus()
   if (next === 'search') search.value?.focus()
 }
 watch(() => route.fullPath, closeMenu)
@@ -93,8 +97,6 @@ const appIcon = computed(() => useBrandIcon.value ? '/mxs/touch.png' : shopLogo.
 watch(shopLogo, () => { logoError.value = false })
 useHead({
   meta: () => [
-    ...(/^\/(?:auth|cart|checkout|pay|me|guest|orders|recharge-orders)(?:\/|$)/.test(route.path)
-      ? [{ name: 'robots', content: 'noindex,nofollow' }] : []),
     { name: 'theme-color', content: '#ffffff' },
     { name: 'apple-mobile-web-app-capable', content: 'yes' },
     { name: 'apple-mobile-web-app-title', content: brandSiteName.value },
@@ -119,10 +121,10 @@ useHead({
           <span>{{ brandSiteName }}</span>
         </RouterLink>
         <nav class="ug-desktop-nav" :aria-label="t('unigift.main')">
-          <RouterLink to="/" exact-active-class="is-here">{{ t('nav.home') }}</RouterLink>
-          <RouterLink to="/products" :class="{ 'is-here': route.path.startsWith('/products') || route.name === 'category-products' }">{{ t('unigift.all') }}</RouterLink>
-          <RouterLink to="/about" active-class="is-here">{{ t('unigift.faq') }}</RouterLink>
-          <RouterLink :to="orderPath" active-class="is-here">{{ t('unigift.orderLookup') }}</RouterLink>
+          <RouterLink to="/" :class="{ 'is-here': route.name === 'home' }" :aria-current="route.name === 'home' ? 'page' : undefined">{{ t('nav.home') }}</RouterLink>
+          <RouterLink to="/products" :class="{ 'is-here': productsActive }" :aria-current="productsActive ? 'page' : undefined">{{ t('unigift.all') }}</RouterLink>
+          <RouterLink to="/about" :class="{ 'is-here': route.name === 'about' }" :aria-current="route.name === 'about' ? 'page' : undefined">{{ t('unigift.faq') }}</RouterLink>
+          <RouterLink :to="orderPath" :class="{ 'is-here': ordersActive }" :aria-current="ordersActive ? 'page' : undefined">{{ t('unigift.orderLookup') }}</RouterLink>
         </nav>
         <div class="ug-tools">
           <button type="button" class="ug-icon ug-quicksearch" aria-haspopup="dialog" :aria-label="t('unigift.search')" @click="openMenu('search', $event)"><Search /><span>{{ t('unigift.search') }}</span></button>
@@ -182,7 +184,7 @@ useHead({
         <component :is="tab.icon" :size="21" :stroke-width="tab.active ? 2.1 : 1.65" />{{ tab.text }}
       </RouterLink>
     </nav>
-    <dialog ref="panel" class="ug-dialog" aria-labelledby="ug-dialog-label" @click.self="closeMenu" @close="onClose">
+    <dialog ref="panel" class="ug-dialog" aria-labelledby="ug-dialog-label" @click.self="closeMenu" @cancel.prevent="closeMenu" @close="onClose">
       <section>
         <div class="ug-dialog__heading"><h2 id="ug-dialog-label">{{ panelTitle }}</h2>
           <button type="button" class="ug-icon" :aria-label="t('unigift.dismiss')" @click="closeMenu"><X /></button>

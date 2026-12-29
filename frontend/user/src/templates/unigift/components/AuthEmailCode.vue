@@ -19,8 +19,9 @@ watch(() => props.countdown, (seconds, last) => {
   <div class="ug-access__field">
     <label for="ug-access-code">{{ t('unigift.authV3.emailCode') }}</label>
     <div class="ug-access__code">
-      <input id="ug-access-code" ref="field" v-model.trim="code" name="code" type="text" inputmode="numeric" required
-        :placeholder="placeholder" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" :spellcheck="false" />
+      <input id="ug-access-code" ref="field" v-model.trim="code" name="code" type="text" inputmode="numeric" enterkeyhint="next"
+        required :placeholder="placeholder" autocomplete="one-time-code"
+        autocapitalize="off" autocorrect="off" :spellcheck="false" />
       <button ref="sendButton" type="button" class="ug-button ug-button--quiet" :disabled="busy || countdown > 0" @click="$emit('send')">
         {{ countdown > 0 ? t('auth.common.countdown', { seconds: countdown }) : t('auth.common.sendCode') }}
       </button>

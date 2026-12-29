@@ -2,6 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { retryAsync } from '../src/utils/retry.ts'
 
+test('permanent and stale reads stop without scheduling more attempts', async () => {
+  let calls = 0
+  const original = new Error('request rejected')
+  await assert.rejects(retryAsync(async () => {
+    calls++
+    throw original
+  }, { shouldRetry: () => false }), (error: unknown) => error === original)
+  assert.equal(calls, 1)
+})
+
 test('retryAsync retries a failed request once before succeeding', async () => {
   let attempts = 0
   const value = await retryAsync(async () => {

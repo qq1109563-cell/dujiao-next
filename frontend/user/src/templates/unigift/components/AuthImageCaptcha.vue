@@ -16,6 +16,7 @@ onMounted(() => {
   const input = box.value?.querySelector('input')
   if (!input) return
   input.id = 'ug-access-image'
+  input.enterKeyHint = 'done'
   input.autocapitalize = 'off'
   input.spellcheck = false
   field.value = input

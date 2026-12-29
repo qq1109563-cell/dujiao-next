@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { ArrowUpRight, Check, Copy, Mail, MessageCircle, ReceiptText } from 'lucide-vue-next'
+import { ArrowUpRight, Check, Copy, House, Mail, MessageCircle, ReceiptText } from 'lucide-vue-next'
 import { useAbout } from '../../composables/useAbout'
 import { useFooterConfig } from '../../composables/useFooterConfig'
 import { useUserAuthStore } from '../../stores/userAuth'
@@ -59,13 +59,17 @@ async function copyAddress() {
     copying.value = false
   }
 }
-function focusSupport() {
+function focusSupport(scroll = true) {
   if (route.hash !== '#contact') return
   support.value?.focus({ preventScroll: true })
-  support.value?.scrollIntoView({ block: 'start' })
+  if (scroll) support.value?.scrollIntoView({ block: 'start' })
 }
-watch(() => route.hash, focusSupport, { flush: 'post' })
-onMounted(focusSupport)
+watch([() => route.hash, hasSupport], ([hash, support], previous) => {
+  if (hash !== '#contact') return
+  const becameAvailable = support && !previous?.[1]
+  void nextTick(() => focusSupport(becameAvailable))
+}, { flush: 'post' })
+onMounted(() => focusSupport(false))
 onBeforeUnmount(() => window.clearTimeout(timer))
 </script>
 
@@ -77,10 +81,13 @@ onBeforeUnmount(() => window.clearTimeout(timer))
         <p v-if="heroSubtitle">{{ heroSubtitle }}</p>
       </div>
       <div class="ug-help__actions">
+        <RouterLink class="ug-button ug-button--quiet" to="/">
+          <House :size="17" aria-hidden="true" />{{ t('unigift.home') }}
+        </RouterLink>
         <RouterLink class="ug-button" :to="auth.isAuthenticated ? '/me/orders' : '/guest/orders'">
           <ReceiptText :size="17" aria-hidden="true" />{{ t(auth.isAuthenticated ? 'personalCenter.tabs.orders' : 'navbar.guestOrders') }}
         </RouterLink>
-        <RouterLink v-if="hasSupport" class="ug-button ug-button--quiet" to="/about#contact" @click="focusSupport">
+        <RouterLink v-if="hasSupport" class="ug-button ug-button--quiet" to="/about#contact" aria-controls="contact" @click="focusSupport(true)">
           <MessageCircle :size="17" aria-hidden="true" />{{ t('unigift.contact') }}
         </RouterLink>
       </div>

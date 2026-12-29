@@ -34,6 +34,7 @@ watch(() => props.selected, (_, old) => {
 function focusChoice(event: KeyboardEvent, index: number) {
   if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
   const count = props.products.length
+  if (count < 2) return
   const target = {
     ArrowLeft: (index + count - 1) % count,
     ArrowRight: (index + 1) % count,
@@ -87,5 +88,9 @@ button[aria-pressed=true] .ug-face-ready { background: #76e6af; }
 .ug-faces button[aria-pressed=true] { color: #fff; border-color: var(--ug-text); background: var(--ug-text); z-index: 1; }
 @media (hover:hover) { .ug-faces button:hover { border-color: var(--ug-text); } }
 .ug-faces button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .ug-faces button { transition: none; }
+  .ug-faces button:active { transform: none; }
+}
 @media (max-width: 374px) { .ug-faces button { min-width: 42px; padding: 0 5px; font-size: 14px; } }
 </style>

@@ -16,7 +16,11 @@ const direction = ref(1)
 const fan = ref<HTMLElement>()
 let start: { x: number; y: number; id: number } | null = null
 function resetGesture() {
+  const pointerId = start?.id
   start = null
+  if (pointerId !== undefined && fan.value?.hasPointerCapture?.(pointerId)) {
+    try { fan.value.releasePointerCapture(pointerId) } catch { /* capture may already be gone */ }
+  }
   fan.value?.style.removeProperty('--drag-x')
   fan.value?.style.removeProperty('--drag-angle')
   fan.value?.classList.remove('ug-deck__fan--moving')
@@ -32,7 +36,7 @@ function begin(e: PointerEvent) {
   if (!e.isPrimary || e.button !== 0 || !next.value) return resetGesture()
   start = { x: e.clientX, y: e.clientY, id: e.pointerId }
   const surface = e.currentTarget as HTMLElement
-  if (surface.hasPointerCapture?.(e.pointerId) === false) {
+  if (!surface.hasPointerCapture?.(e.pointerId)) {
     try { surface.setPointerCapture(e.pointerId) } catch { resetGesture() }
   }
 }
@@ -54,11 +58,18 @@ function end(e: PointerEvent) {
   resetGesture()
   if (delta) step(delta)
 }
+function keyStep(event: KeyboardEvent, delta: -1 | 1) {
+  if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+  const product = delta === 1 ? next.value : previous.value
+  if (!product) return
+  event.preventDefault()
+  step(delta)
+}
 </script>
 
 <template>
   <div class="ug-deck" role="group" tabindex="0" :aria-label="t('unigift.face')" :class="{ 'ug-deck--back': direction < 0 }" :data-value="appleFace(current)"
-    @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
+    @keydown.left="keyStep($event, -1)" @keydown.right="keyStep($event, 1)">
     <div ref="fan" class="ug-deck__fan" :class="{ 'ug-deck__fan--active': !!next }"
       @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="resetGesture" @lostpointercapture="resetGesture" @dragstart.prevent>
       <GiftArt :product="current" stacked />
@@ -98,6 +109,10 @@ function end(e: PointerEvent) {
 .ug-deck__step--next { left: auto; right: 0; }
 .ug-deck__step:active::before { scale: .91; }
 @media (hover:hover) { .ug-deck__step:hover::before { scale: 1.1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ug-deck__step::before { transition: none; }
+  .ug-deck__step:hover::before, .ug-deck__step:active::before { scale: 1; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .ug-deck__fan > .ug-art--stack { transition: transform .32s cubic-bezier(.22,1.32,.36,1); }
   .ug-deck__fan--moving > .ug-art--stack { transform: translate(var(--drag-x), 9%) rotate(var(--drag-angle)); transition: none; }

@@ -26,6 +26,8 @@ const { usePayment } = await load('composables/usePayment')
 const { useCheckout } = await load('composables/useCheckout')
 const { useCart } = await load('composables/useCart')
 const { useCartStore } = await load('stores/cart')
+const { useUserProfileStore } = await load('stores/userProfile')
+const { useUserAuthStore } = await load('stores/userAuth')
 const { saveGuestOrderAuth } = await load('utils/guestOrderAuth')
 
 const order = { order_no: 'EXAMPLE', status: 'pending_payment', total_amount: '12.00', currency: 'CNY' }
@@ -97,6 +99,52 @@ function mount(t: TestContext, setup: () => any, query = {}, respond: (path: str
 }
 
 const settle = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick() }
+
+test('member reads retry transient HTTP errors once, never business errors or rejected input', async t => {
+  let status = 503
+  const { page, calls } = mount(t, useUserProfileStore, {}, () => {
+    if (status === 200) return Response.json({ status_code: 400, msg: 'invalid' })
+    if (status === 503) {
+      status = 0
+      return Response.json({}, { status: 503 })
+    }
+    return status ? Response.json({}, { status }) : reply([order])
+  })
+  t.mock.method(console, 'error', () => {})
+  assert.equal(await page.loadRecentOrders(), true)
+  assert.equal(calls.length, 2)
+  assert.equal(page.recentOrders.length, 1)
+  for (const error of [400, 403, 429, 200]) {
+    status = error
+    const before = calls.length
+    assert.equal(await page.loadRecentOrders(), false)
+    assert.equal(calls.length, before + 1)
+    assert.ok(page.ordersError)
+  }
+})
+
+test('late member responses cannot replace current results or clear the new loading state', async t => {
+  const resolvers: Array<(value: Response) => void> = []
+  const { page } = mount(t, () => ({ profile: useUserProfileStore(), auth: useUserAuthStore() }), {},
+    () => new Promise<Response>(resolve => resolvers.push(resolve)))
+  const { profile, auth } = page
+  auth.user = { id: 1 }
+  const oldProfile = profile.loadProfile()
+  const oldOrders = profile.loadRecentOrders()
+  auth.user = { id: 2 }
+  const currentOrders = profile.loadRecentOrders()
+  resolvers[0]!(reply({ id: 1 }))
+  resolvers[1]!(reply([order]))
+  assert.deepEqual(await Promise.all([oldProfile, oldOrders]), [false, false])
+  assert.equal(auth.user.id, 2)
+  assert.equal(profile.profile, null)
+  assert.equal(profile.loadingOrders, true)
+  assert.equal(profile.recentOrders.length, 0)
+  resolvers[2]!(reply([{ ...order, order_no: 'SECOND' }]))
+  assert.equal(await currentOrders, true)
+  assert.equal(profile.recentOrders[0].order_no, 'SECOND')
+  assert.equal(profile.loadingOrders, false)
+})
 
 for (const detail of [useGuestOrderDetail, useOrderDetail]) {
   test(detail.name + ' rejects business errors disguised as successful downloads and permits retry', async t => {

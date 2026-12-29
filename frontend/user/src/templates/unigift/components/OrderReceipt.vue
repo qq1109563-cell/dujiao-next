@@ -54,10 +54,10 @@ const totals = computed(() => {
 </script>
 
 <template>
-  <section v-for="{ data, child } in deliveries" :key="data.order_no || data.id" class="uo-stack uo-panel uo-goods">
+  <section v-for="{ data, child } in deliveries" :key="data.order_no || data.id" class="uo-stack uo-panel uo-goods" :class="{ 'uo-goods--partial': child && resolvedChildStatus(data) === 'partially_delivered' }">
     <div v-if="child && (order.children.length > 1 || resolvedChildStatus(data) !== order.status)" class="uo-line uo-note">
       <div>
-        <p>{{ t('orderDetail.childOrderNo') }} {{ data.order_no }}</p>
+        <p class="uo-child-order-number">{{ t('orderDetail.childOrderNo') }} <bdi dir="ltr" translate="no">{{ data.order_no }}</bdi></p>
         <p>{{ t('orderDetail.childOrderAmount') }} {{ formatMoney(data.total_amount, data.currency || order.currency) }}</p>
       </div>
       <Badge :variant="statusVariant(resolvedChildStatus(data))">{{ statusLabel(resolvedChildStatus(data)) }}</Badge>
@@ -98,10 +98,14 @@ const totals = computed(() => {
     </div>
     <p v-else class="uo-note">{{ t('orderDetail.noItems') }}</p>
     <template v-if="data.fulfillment">
-      <div class="uo-line">
-        <h2>{{ t('orderDetail.fulfillmentTitle') }}</h2>
-        <p v-if="data.fulfillment.status !== order.status" class="uo-note">{{ fulfillmentStatusLabelText(data.fulfillment.status) }}</p>
+      <div class="uo-line uo-fulfillment-heading">
+        <div class="uo-stack uo-compact">
+          <h2>{{ t('orderDetail.fulfillmentTitle') }}</h2>
+          <p class="uo-note">{{ fulfillmentTypeLabelText(data.fulfillment.type) }}</p>
+        </div>
+        <Badge :variant="data.fulfillment.status === 'delivered' ? 'success' : 'warning'">{{ fulfillmentStatusLabelText(data.fulfillment.status) }}</Badge>
       </div>
+      <p v-if="data.fulfillment.status === 'delivered'" class="uo-note uo-delivery-hint">{{ t('unigift.helpExtra.delivery', { show: t('unigift.orders.show') }) }}</p>
       <OrderDelivery :fulfillment="data.fulfillment" :items="data.items" :lines="fulfillmentDeliveryLines(data.fulfillment)"
         :truncated="isFulfillmentTruncated(data.fulfillment)" :downloading="downloading"
         @download="$emit('download', data.order_no || order.order_no)" />
@@ -116,8 +120,9 @@ const totals = computed(() => {
     <p v-else-if="child" class="uo-note">{{ t('orderDetail.childFulfillmentEmpty') }}</p>
     <details v-if="child && order.children.length === 1 && resolvedChildStatus(data) === order.status" class="uo-compact-child">
       <summary class="uo-link">{{ t('orderDetail.childOrdersTitle') }}</summary>
-      <p class="uo-note">{{ t('orderDetail.childOrderNo') }} {{ data.order_no }}</p>
+      <p class="uo-note uo-child-order-number">{{ t('orderDetail.childOrderNo') }} <bdi dir="ltr" translate="no">{{ data.order_no }}</bdi></p>
       <p class="uo-note">{{ t('orderDetail.childOrderAmount') }} {{ formatMoney(data.total_amount, data.currency || order.currency) }}</p>
+      <div class="uo-line uo-note"><span>{{ t('orderDetail.fulfillmentStatus') }}</span><Badge :variant="statusVariant(resolvedChildStatus(data))">{{ statusLabel(resolvedChildStatus(data)) }}</Badge></div>
     </details>
   </section>
   <section class="uo-panel uo-stack">
@@ -141,3 +146,12 @@ const totals = computed(() => {
     <p v-if="order.canceled_at" class="uo-line">{{ t('orderDetail.canceledAtLabel') }}<time>{{ formatDate(order.canceled_at) }}</time></p>
   </section>
 </template>
+
+<style scoped>
+.uo-fulfillment-heading { align-items: flex-start; }
+.uo-fulfillment-heading > .uo-stack { flex: 1 1 12rem; }
+.uo-delivery-hint { margin-top: -8px; }
+.uo-child-order-number { overflow-wrap: anywhere; }
+.uo-child-order-number bdi { overflow-wrap: anywhere; }
+.uo-goods--partial { border-color: color-mix(in srgb, var(--ug-accent) 28%, var(--ug-line)); }
+</style>

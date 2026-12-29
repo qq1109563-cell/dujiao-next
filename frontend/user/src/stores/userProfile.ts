@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { memberLevelAPI, userOrderAPI, userProfileAPI } from '../api'
 import type {
     ChangeEmailPayload,
@@ -115,14 +115,46 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         sku_code?: string
         sku_spec_values?: Record<string, unknown>
     }>>([])
+    let priceRequest = 0
     let myProductPricesLoadedFor = 0
+    let profileRequest = 0
+    let recentRequest = 0
+    let loginLogRequest = 0
+    // Clear per-account summaries immediately, including requests still in flight.
+    watch(() => userAuthStore.user?.id, (id, previous) => {
+        if (previous == null && id != null) return
+        ++profileRequest
+        ++recentRequest
+        ++loginLogRequest
+        ++priceRequest
+        profile.value = null
+        recentOrders.value = []
+        recentLoginLogs.value = []
+        ordersTotal.value = 0
+        profileError.value = ordersError.value = loginLogsError.value = ''
+        loadingProfile.value = loadingOrders.value = loadingLoginLogs.value = false
+        myProductPrices.value = []
+        myProductPricesLoadedFor = 0
+        myProductPricesInflight = null
+    }, { flush: 'sync' })
     // 进行中的请求连同它属于哪个用户一起存，切换账号后不能复用上一个用户的 Promise
     let myProductPricesInflight: { userId: number; promise: Promise<void> } | null = null
+
+    // Do not retry business errors, client errors, or reads started for another account.
+    const readWithRetry = <T>(operation: () => Promise<T>) => {
+        const owner = userAuthStore.user?.id
+        return retryAsync(operation, {
+            shouldRetry: error => userAuthStore.user?.id === owner &&
+                error instanceof Error && 'transient' in error && error.transient === true &&
+                (typeof navigator === 'undefined' || navigator.onLine !== false),
+        })
+    }
 
     const loadMyProductPrices = async (force = false) => {
         const userId = Number(userAuthStore.user?.id || 0)
         // 分销店铺的订单后端不使用专属价，前台也不展示，避免显示价低于实收
         if (!userAuthStore.isAuthenticated || userId <= 0 || useAppStore().isResellerTenant) {
+            ++priceRequest
             myProductPrices.value = []
             myProductPricesLoadedFor = 0
             myProductPricesInflight = null
@@ -130,7 +162,7 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         }
         if (!force && myProductPricesLoadedFor === userId) return
         // 同一用户已有正在进行中的请求，直接复用，不再并发发出第二个
-        if (!force && myProductPricesInflight && myProductPricesInflight.userId === userId) {
+        if (myProductPricesInflight?.userId === userId) {
             return myProductPricesInflight.promise
         }
         // 切换账号时先清掉上一个账号的列表，但不要立刻记下 loadedFor：
@@ -139,19 +171,21 @@ export const useUserProfileStore = defineStore('user-profile', () => {
             myProductPrices.value = []
             myProductPricesInflight = null
         }
+        const request = ++priceRequest
         const doLoad = async () => {
             try {
-                const response = await retryAsync(() => userProfileAPI.productPrices())
+                const response = await readWithRetry(() => userProfileAPI.productPrices())
                 // 等待期间账号可能已经切换，结果不再属于当前用户就丢弃。
                 const currentUserId = Number(userAuthStore.user?.id || 0)
-                if (currentUserId !== userId) return
+                if (request !== priceRequest || currentUserId !== userId) return
                 myProductPricesLoadedFor = userId
                 myProductPrices.value = Array.isArray(response.data.data) ? response.data.data : []
             } catch {
+                if (request !== priceRequest || Number(userAuthStore.user?.id) !== userId) return
                 myProductPrices.value = []
                 myProductPricesLoadedFor = 0
             } finally {
-                if (myProductPricesInflight?.userId === userId) {
+                if (request === priceRequest) {
                     myProductPricesInflight = null
                 }
             }
@@ -166,10 +200,10 @@ export const useUserProfileStore = defineStore('user-profile', () => {
     const loadMemberLevels = async (force = false) => {
         if (!force && memberLevels.value.length > 0) return
         // 商品卡片会并发调用，避免一页发出几十个相同请求
-        if (!force && memberLevelsInflight) return memberLevelsInflight
+        if (memberLevelsInflight) return memberLevelsInflight
         const doLoad = async () => {
             try {
-                const response = await retryAsync(() => memberLevelAPI.list())
+                const response = await readWithRetry(() => memberLevelAPI.list())
                 memberLevels.value = Array.isArray(response.data.data) ? response.data.data : []
             } catch {
                 memberLevels.value = []
@@ -190,28 +224,37 @@ export const useUserProfileStore = defineStore('user-profile', () => {
     }
 
     const loadProfile = async () => {
+        const request = ++profileRequest
+        const owner = userAuthStore.user?.id
+        const current = () => request === profileRequest && owner === userAuthStore.user?.id
         loadingProfile.value = true
         clearProfileError()
         try {
-            const response = await retryAsync(() => userProfileAPI.current())
+            const response = await readWithRetry(() => userProfileAPI.current())
+            if (!current()) return false
             const data = response.data.data
             profile.value = data
             userAuthStore.syncUserProfile(data)
             return true
         } catch (error) {
+            if (!current()) return false
             profile.value = null
             profileError.value = normalizeErrorMessage(error, '加载个人资料失败')
             return false
         } finally {
-            loadingProfile.value = false
+            if (request === profileRequest) loadingProfile.value = false
         }
     }
 
     const saveProfile = async (payload: UpdateUserProfilePayload) => {
+        const owner = userAuthStore.user?.id
         savingProfile.value = true
         clearProfileError()
         try {
             const response = await userProfileAPI.updateProfile(payload)
+            if (owner !== userAuthStore.user?.id) return false
+            ++profileRequest
+            loadingProfile.value = false
             const data = response.data.data
             profile.value = data
             userAuthStore.syncUserProfile(data)
@@ -270,39 +313,49 @@ export const useUserProfileStore = defineStore('user-profile', () => {
     }
 
     const loadRecentOrders = async (limit = 5) => {
+        const request = ++recentRequest
+        const owner = userAuthStore.user?.id
+        const current = () => request === recentRequest && owner === userAuthStore.user?.id
         loadingOrders.value = true
         ordersError.value = ''
         try {
-            const response = await retryAsync(() => userOrderAPI.list({ page: 1, page_size: limit }))
+            const response = await readWithRetry(() => userOrderAPI.list({ page: 1, page_size: limit }))
+            if (!current()) return false
             const data = response.data.data
             recentOrders.value = Array.isArray(data) ? (data as PersonalOrderSummary[]) : []
             ordersTotal.value = response.data.pagination?.total ?? recentOrders.value.length
             return true
         } catch (error) {
+            if (!current()) return false
             recentOrders.value = []
             ordersTotal.value = 0
             ordersError.value = normalizeErrorMessage(error, '')
             return false
         } finally {
-            loadingOrders.value = false
+            if (request === recentRequest) loadingOrders.value = false
         }
     }
 
 
     const loadRecentLoginLogs = async (limit = 5) => {
+        const request = ++loginLogRequest
+        const owner = userAuthStore.user?.id
+        const current = () => request === loginLogRequest && owner === userAuthStore.user?.id
         loadingLoginLogs.value = true
         loginLogsError.value = ''
         try {
-            const response = await retryAsync(() => userProfileAPI.loginLogs({ page: 1, page_size: limit }))
+            const response = await readWithRetry(() => userProfileAPI.loginLogs({ page: 1, page_size: limit }))
+            if (!current()) return false
             const data = response.data.data
             recentLoginLogs.value = Array.isArray(data) ? (data as UserLoginLogItem[]) : []
             return true
         } catch (error) {
+            if (!current()) return false
             recentLoginLogs.value = []
             loginLogsError.value = normalizeErrorMessage(error, '')
             return false
         } finally {
-            loadingLoginLogs.value = false
+            if (request === loginLogRequest) loadingLoginLogs.value = false
         }
     }
 

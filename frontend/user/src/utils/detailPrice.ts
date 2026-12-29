@@ -16,7 +16,8 @@ export const isDetailPriceHidden = (
 ): boolean => {
   if (!product || !policy) return false
   if (policy(product, currency)) return true
-  if (sku?.price_amount == null || sku.price_amount === product.price_amount) return false
+  // A selected variant must pass the storefront's price policy on its own.
+  if (!sku || sku.price_amount === product.price_amount) return false
   return policy({ ...product, price_amount: sku.price_amount }, currency)
 }
 

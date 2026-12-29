@@ -81,7 +81,7 @@ onUnmounted(cleanup)
 </script>
 
 <template>
-  <div class="ug-wrap ug-products">
+  <div class="ug-wrap ug-products" :aria-busy="loading">
     <div class="ug-shelf-head">
       <h1 :title="pageName">{{ pageName }}</h1>
       <form role="search" @submit.prevent="onSearch">
@@ -106,7 +106,7 @@ onUnmounted(cleanup)
         </button>
       </div>
     </div>
-    <div v-if="loading" class="ug-list-loading" aria-hidden="true"><div v-for="n in 5" :key="n" class="theme-skeleton" /></div>
+    <div v-if="loading" class="ug-list-loading" aria-hidden="true"><div v-for="n in 6" :key="n" class="theme-skeleton" /></div>
     <div v-else-if="loadFailed || unavailable" role="alert" class="ug-list-empty">
       <component :is="loadFailed ? WifiOff : SearchX" :size="36" aria-hidden="true" />
       <h2>{{ t(loadFailed ? 'unigift.catalog.loadingFailed' : 'unigift.catalog.invalid') }}</h2>

@@ -31,10 +31,27 @@ export function sortFamily(items: Product[]): Product[] {
   return [...family.entries()].sort(([a], [b]) => a - b).map(([, item]) => item)
 }
 
-export async function loadAppleFamily(): Promise<Product[]> {
+type AppleFamilyLoader = () => Promise<{ data: { data?: Product[] } }>
+
+async function requestAppleFamily() {
   const { productAPI } = await import('../../api/product')
-  const result = await productAPI.list({ search: 'Apple Gift Card', page: 1, page_size: 100 })
-  return sortFamily(result.data.data ?? [])
+  return productAPI.list({ search: 'Apple Gift Card', page: 1, page_size: 100 })
+}
+
+// Share only an active public catalog request within this storefront instance.
+// No account data, credentials or resolved responses are kept in this loader.
+export function createFamilyLoader(load: AppleFamilyLoader = requestAppleFamily) {
+  let pending: Promise<Product[]> | undefined
+  const invalidate = () => { pending = undefined }
+  function fetch() {
+    if (pending) return pending
+    const request = load().then(result => sortFamily(result.data.data ?? []))
+    pending = request
+    const release = () => { if (pending === request) invalidate() }
+    void request.then(release, release)
+    return request
+  }
+  return { fetch, invalidate }
 }
 
 // This store's original US listings have a 1:1 CNY placeholder. This UI guard

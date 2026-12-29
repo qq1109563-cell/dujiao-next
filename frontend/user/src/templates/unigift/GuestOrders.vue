@@ -13,7 +13,7 @@ import { orderDestination, paymentDestination } from './orders'
 const { t, locale } = useI18n()
 const {
   savedAuth, email, orderPassword, orderNo, loading, error, orders, pagination,
-  hasSavedAuth, clearSaved, handleSearch, emptyMessage, changePage,
+  hasSavedAuth, clearSaved, handleSearch, retryLoadOrders, failedPage, emptyMessage, changePage,
   statusLabel, statusVariant, formatMoney, formatDiscountMoney, hasDiscountAmount, hasDiscount, formatDate,
 } = useGuestOrders()
 const submittedNumber = ref('')
@@ -27,8 +27,9 @@ const busy = computed(() => loading.value || pending.value)
 const showResults = computed(() => hasSavedAuth.value && !!email.value && !!orderPassword.value
   && !!savedAuth.value.email && savedAuth.value.email === email.value && savedAuth.value.order_password === orderPassword.value
   && submittedNumber.value === orderNo.value)
-// Both a saved lookup and a page change are queued before loading becomes true.
-onMounted(() => { pending.value = hasSavedAuth.value })
+// The composable queues a saved lookup in its mount hook. Only bridge a
+// pending state when that lookup has not started yet.
+onMounted(() => { pending.value = hasSavedAuth.value && !loading.value })
 watch(loading, started => { if (started) pending.value = false }, { flush: 'sync' })
 
 watch(busy, current => {
@@ -60,10 +61,24 @@ async function search(all = false) {
   }
 }
 
-function turnPage(page: number) {
+async function turnPage(page: number) {
   if (busy.value || page < 1 || page > pagination.value.total_page) return
   pending.value = true
-  changePage(page)
+  try {
+    await changePage(page)
+  } finally {
+    pending.value = false
+  }
+}
+
+async function retry() {
+  if (busy.value) return
+  pending.value = true
+  try {
+    await retryLoadOrders()
+  } finally {
+    pending.value = false
+  }
 }
 
 function clear() {
@@ -118,6 +133,9 @@ const rows = computed(() => orders.value.map(order => ({ order, summary: itemSum
         </OrderGuestFields>
         <div v-if="error && !busy && showResults" ref="errorText" class="uo-recover">
           <p class="uo-error" role="alert">{{ error }}</p>
+          <button v-if="failedPage" type="button" class="uo-link" @click="retry">
+            {{ t('errorBoundary.retry') }}<ChevronRight aria-hidden="true" :size="16" />
+          </button>
           <button v-if="orderNo" type="button" class="uo-link uo-all-orders" @click="search(true)">
             {{ t('unigift.lookupExtra.allOrders') }}<ChevronRight aria-hidden="true" :size="16" />
           </button>
@@ -133,9 +151,10 @@ const rows = computed(() => orders.value.map(order => ({ order, summary: itemSum
       </form>
       <span class="sr-only" role="status">
         <template v-if="busy">{{ t('guestOrders.searching') }}</template>
+        <template v-else-if="showResults && error">{{ error }}</template>
         <template v-else-if="showResults && !error && orders.length">{{ t('unigift.lookupExtra.results') }} {{ pagination.total || orders.length }}</template>
       </span>
-      <section v-if="showResults && !error" ref="resultArea" class="uo-results" :aria-busy="busy" :aria-label="t('unigift.lookupExtra.results')">
+      <section v-if="showResults && (!error || orders.length)" ref="resultArea" class="uo-results" :aria-busy="busy" :aria-label="t('unigift.lookupExtra.results')">
         <div v-if="busy" class="theme-skeleton uo-loading" />
         <template v-else-if="orders.length">
           <h2 class="uo-result-count">{{ t('unigift.lookupExtra.results') }} <span>{{ pagination.total || orders.length }}</span></h2>

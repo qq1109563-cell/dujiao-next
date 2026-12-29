@@ -17,7 +17,7 @@ function reset() {
   window.clearTimeout(timer)
   pending.value = copied.value = failed.value = false
 }
-watch(() => props.text, reset)
+watch([() => props.text, () => props.summary], reset)
 onBeforeUnmount(reset)
 async function copy() {
   if (pending.value || !props.text) return
@@ -43,10 +43,10 @@ async function copy() {
 
 <template>
   <div v-if="text" class="uo-copy" :class="{ 'uo-copy--summary': summary }">
-    <button type="button" class="uo-copy-trigger" :aria-busy="pending" :aria-disabled="pending" @click="copy">
+    <button type="button" class="uo-copy-trigger" :aria-busy="pending" :aria-disabled="pending" :disabled="pending" @click="copy">
       <span v-if="!summary">{{ t('orders.orderNo') }} <bdi dir="ltr" translate="no">{{ text }}</bdi></span>
       <component :is="copied ? Check : Copy" :size="16" aria-hidden="true" />
-      <span :class="{ 'sr-only': !summary }" role="status">{{ summary
+      <span :class="{ 'sr-only': !summary }" role="status" aria-live="polite" aria-atomic="true">{{ summary
         ? t(copied ? 'unigift.ordersV3.summaryCopied' : 'unigift.ordersV3.copySummary')
         : t(copied ? 'unigift.ordersV3.numberCopied' : 'unigift.ordersV3.copyNumber') }}</span>
     </button>

@@ -11,6 +11,9 @@ const props = withDefaults(defineProps<{ products: Product[]; heading?: 'h2' | '
 const { t } = useI18n()
 const { getLocalizedText, price, status } = useOffer()
 const failed = ref(new Set<string>())
+function markImageFailed(image: string) {
+  failed.value = new Set(failed.value).add(image)
+}
 const entries = computed(() => props.products.map(item => ({
   item,
   face: appleFace(item),
@@ -28,7 +31,7 @@ const entries = computed(() => props.products.map(item => ({
       <RouterLink :to="{ name: 'product-detail', params: { slug: entry.item.slug } }">
         <GiftArt v-if="entry.face" :product="entry.item" compact />
         <div v-else class="ug-thumb">
-          <img v-if="entry.image && !failed.has(entry.image)" loading="lazy" decoding="async" :src="entry.image" alt="" @error="failed.add(entry.image)" />
+          <img v-if="entry.image && !failed.has(entry.image)" loading="lazy" decoding="async" :src="entry.image" alt="" @error="markImageFailed(entry.image)" />
           <Package v-else :size="40" :stroke-width="1.3" aria-hidden="true" />
         </div>
         <div class="ug-info">
@@ -66,10 +69,10 @@ const entries = computed(() => props.products.map(item => ({
 .ug-info p { -webkit-line-clamp: 1; font-size: 12px; color: var(--ug-muted); margin-bottom: 5px; }
 .ug-grid-name, .ug-grid-face { font-size: 18px; line-height: 1.35; letter-spacing: -.026em; font-weight: 630; margin-bottom: 20px; }
 .ug-grid-name { -webkit-line-clamp: 3; }
-.ug-grid-face { font-size: clamp(22px,2.05vw,27px); font-weight: 640; letter-spacing: -.045em; }
+.ug-grid-face { font-size: clamp(22px,2.05vw,27px); font-weight: 640; letter-spacing: -.045em; white-space: nowrap; }
 .ug-summary { display: flex; align-items: center; gap: 5px; margin-top: auto; }
 .ug-summary > div { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 3px 10px; flex-wrap: wrap; }
-.ug-summary strong { font-size: 16px; font-weight: 610; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.ug-summary strong { font-size: 16px; font-weight: 610; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
 .ug-summary span { display: inline-flex; align-items: center; gap: 5px; color: var(--ug-muted); font-size: 13px; font-weight: 470; }
 .ug-summary span::before { content: ''; width: 6px; height: 6px; background: #94949d; flex: none; border-radius: 50%; }
 .ug-summary .ug-ready { color: #116640; }

@@ -59,6 +59,8 @@
 }
 .ug-access__form :is(input:not([type=checkbox]), select)[aria-invalid=true] { border-color: var(--ui-danger); }
 .ug-access__form :is(input,select,button,a) { scroll-margin-block: calc(var(--ug-header) + 20px) 26px; }
+.ug-access .ug-access__form :is(input:not([type=checkbox]), select):focus-visible, .ug-access :is(button, a, input[type=checkbox]):focus-visible { outline: 2px solid var(--ug-accent); outline-offset: 3px; }
+.ug-access__error:focus { outline: 2px solid var(--ug-accent); outline-offset: 3px; border-radius: 4px; }
 .ug-access__form .ug-button { font-weight: 600; width: 100%; text-align: center; white-space: normal; }
 .ug-access__secret, .ug-access__domain { position: relative; min-width: 0; }
 .ug-access__secret input:not([type=checkbox]) { padding-right: 52px; }
@@ -149,6 +151,9 @@
   .ug-access__form :is(input:not([type=checkbox]),select), .ug-access__captcha img { height: 44px; }
   .ug-access__secret button { top: 0; }
   .ug-access__field { row-gap: 4px; }
+}
+@media (max-width: 600px) {
+  .ug-access__form :is(input, select, button, a) { scroll-margin-block-end: 34vh; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ug-access__spinner { animation: ug-access-spin .8s linear infinite; }

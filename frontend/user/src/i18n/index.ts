@@ -1,4 +1,5 @@
 import { createI18n } from 'vue-i18n'
+import { readStorage } from '../utils/browserStorage'
 // 默认语言（兜底语言）静态打包，其余语言按需动态加载
 import zhCN from './locales/zh-CN.json'
 
@@ -13,7 +14,7 @@ const localeLoaders: Record<string, () => Promise<{ default: Record<string, unkn
 const loadedLocales = new Set(['zh-CN'])
 
 export function detectLocale(): string {
-    const saved = localStorage.getItem('locale')
+    const saved = readStorage('locale')
     if (saved && supportedLocales.includes(saved)) return saved
 
     const browserLang = navigator.language || ''
@@ -53,17 +54,18 @@ let pendingLocale = ''
 
 // 切换语言：先确保语言包加载完成再更新 locale，避免闪现缺失文案。
 // 语言包加载失败时保持当前语言不变，避免整页文案退化为 key。
-export async function setI18nLocale(locale: string): Promise<void> {
-    if (!supportedLocales.includes(locale)) return
+export async function setI18nLocale(locale: string): Promise<boolean> {
+    if (!supportedLocales.includes(locale)) return false
     pendingLocale = locale
     try {
         await loadLocaleMessages(locale)
     } catch (error) {
         console.error(`Failed to load locale messages: ${locale}`, error)
-        return
+        return false
     }
-    if (pendingLocale !== locale) return
+    if (pendingLocale !== locale) return false
     i18n.global.locale.value = locale
+    return true
 }
 
 // 空闲时预取其余语言包：让语言切换即时生效，也避免部署更新后旧页面

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { useHead } from '@unhead/vue'
-import { ChevronRight, ReceiptText } from 'lucide-vue-next'
+import { ArrowLeft, ChevronRight, ReceiptText } from 'lucide-vue-next'
 import { useUserAuthStore } from '../../stores/userAuth'
 import { useNotFound } from '../../composables/useNotFound'
 
 const { t } = useI18n()
-const { brandSiteName } = useNotFound()
+const { brandSiteName, goBack } = useNotFound()
 const auth = useUserAuthStore()
 useHead({ title: () => '404 · ' + brandSiteName.value, meta: [{ name: 'robots', content: 'noindex,nofollow' }] })
 </script>
@@ -17,6 +17,9 @@ useHead({ title: () => '404 · ' + brandSiteName.value, meta: [{ name: 'robots',
     <h1>{{ t('unigift.shopV3.lost') }}</h1>
     <p>{{ t('unigift.shopV3.lostHint') }}</p>
     <RouterLink to="/" class="ug-button">{{ t('notFoundPage.backHome') }}<ChevronRight :size="18" /></RouterLink>
+    <button type="button" class="ug-button ug-button--quiet" @click="goBack">
+      <ArrowLeft :size="18" aria-hidden="true" />{{ t('notFoundPage.backPrevious') }}
+    </button>
     <RouterLink class="ug-link" :to="auth.isAuthenticated ? '/me/orders' : '/guest/orders'">
       <ReceiptText :size="17" aria-hidden="true" />{{ t('unigift.orderLookup') }}
     </RouterLink>

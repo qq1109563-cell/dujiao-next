@@ -48,8 +48,8 @@ const labels = computed(() => [
   --uo-progress-accent: var(--ug-accent); --uo-progress-size: 25px;
 }
 .uo-progress li {
-  position: relative; display: grid; align-content: start; justify-items: center; gap: 7px;
-  text-align: center; color: var(--ug-muted); font-size: 13px; line-height: 1.35; font-weight: 500;
+  position: relative; display: grid; min-width: 0; align-content: start; justify-items: center; gap: 7px;
+  padding-inline: 2px; text-align: center; color: var(--ug-muted); font-size: 13px; line-height: 1.35; font-weight: 500;
 }
 .uo-progress li + li::before {
   position: absolute; content: ''; top: calc(var(--uo-progress-size) / 2); height: 2px;
@@ -69,7 +69,8 @@ const labels = computed(() => [
   @keyframes receipt-check { from { transform: scale(.72); opacity: .35; } 68% { transform: scale(1.06); } }
 }
 @media (max-width: 480px) {
-  .uo-progress li { font-size: 12px; }
+  .uo-progress li { font-size: clamp(10px, 3.1vw, 12px); line-height: 1.3; }
   .uo-progress { --uo-progress-size: 22px; }
+  .uo-progress li + li::before { right: calc(50% + 14px); width: calc(100% - 28px); }
 }
 </style>

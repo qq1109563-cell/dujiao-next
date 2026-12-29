@@ -162,6 +162,8 @@ const oldCodeCooldown = ref(0)
 const newCodeCooldown = ref(0)
 const telegramSectionRef = ref<InstanceType<typeof TelegramBindingSection> | null>(null)
 let cooldownTimer: number | null = null
+let isMounted = true
+let securityLoadRequestId = 0
 const telegramCallbackName = '__dujiaoSecurityTelegramBind'
 
 const telegramConfig = computed(() => appStore.config?.telegram_auth || null)
@@ -256,6 +258,7 @@ const handleSendOldCode = async () => {
     return
   }
   const ok = await userProfileStore.sendChangeEmailCode({ kind: 'old' })
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -281,6 +284,7 @@ const handleSendNewCode = async () => {
     return
   }
   const ok = await userProfileStore.sendChangeEmailCode({ kind: 'new', new_email: newEmail })
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -315,6 +319,7 @@ const handleChangeEmail = async () => {
   }
 
   const ok = await userProfileStore.changeEmail(payload)
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -366,6 +371,7 @@ const handleChangePassword = async () => {
     new_password: newPassword,
   }
   const ok = await userProfileStore.changePassword(payload)
+  if (!isMounted) return
 
   if (!ok) {
     securityAlert.value = {
@@ -433,6 +439,7 @@ const renderTelegramWidget = () => {
   script.setAttribute('data-request-access', 'write')
   script.setAttribute('data-onauth', `${telegramCallbackName}(user)`)
   script.onerror = () => {
+    if (!isMounted) return
     securityAlert.value = {
       level: 'error',
       message: t('personalCenter.security.telegramWidgetLoadFailed'),
@@ -451,6 +458,7 @@ const refreshExternalIdentityBindings = async (): Promise<boolean> => {
 
 const finishExternalIdentityMutation = async (successMessage: string) => {
   const refreshed = await refreshExternalIdentityBindings()
+  if (!isMounted) return
   securityAlert.value = refreshed
     ? {
         level: 'success',
@@ -473,6 +481,7 @@ const handleTelegramBind = async (raw: any) => {
     return
   }
   const ok = await userProfileStore.bindTelegram(payload)
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -481,6 +490,7 @@ const handleTelegramBind = async (raw: any) => {
     return
   }
   await finishExternalIdentityMutation(t('personalCenter.security.telegramBindSuccess'))
+  if (!isMounted) return
   renderTelegramWidget()
 }
 
@@ -495,6 +505,7 @@ const handleTelegramMiniAppBind = async () => {
   }
 
   const ok = await userProfileStore.bindTelegramMiniApp(miniAppInitData.value)
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -511,6 +522,7 @@ const startTelegramOidcBind = async () => {
   try {
     sessionStorage.setItem('tg_oidc_intent', 'bind')
     const res = await userProfileAPI.telegramOidcBindStart()
+    if (!isMounted) return
     const url = String(res?.data?.data?.auth_url || '')
     if (!url) {
       securityAlert.value = {
@@ -521,6 +533,7 @@ const startTelegramOidcBind = async () => {
     }
     window.location.href = url
   } catch (err: any) {
+    if (!isMounted) return
     securityAlert.value = {
       level: 'error',
       message: err?.message || t('personalCenter.security.telegramOidcBindFailed'),
@@ -539,6 +552,7 @@ const handleUnbindTelegram = async () => {
   }
 
   const ok = await userProfileStore.unbindTelegram()
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -547,6 +561,7 @@ const handleUnbindTelegram = async () => {
     return
   }
   await finishExternalIdentityMutation(t('personalCenter.security.telegramUnbindSuccess'))
+  if (!isMounted) return
   renderTelegramWidget()
 }
 
@@ -563,6 +578,7 @@ const handleGoogleBind = async (credential: string) => {
   }
 
   const ok = await userProfileStore.bindGoogle(normalizedCredential)
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -574,6 +590,7 @@ const handleGoogleBind = async (credential: string) => {
 }
 
 const handleGoogleScriptError = () => {
+  if (!isMounted) return
   securityAlert.value = {
     level: 'error',
     message: t('personalCenter.security.googleWidgetLoadFailed'),
@@ -582,6 +599,9 @@ const handleGoogleScriptError = () => {
 
 const prepareGoogleRedirectBind = async () => {
   const response = await userProfileAPI.googleRedirectBindIntent()
+  if (!isMounted) {
+    throw new Error('Google redirect preparation was cancelled')
+  }
   const preparedIntent = createGoogleRedirectPreparedIntent(response.data.data)
   if (!preparedIntent) {
     throw new Error('Google redirect state is invalid')
@@ -606,6 +626,7 @@ const handleUnbindGoogle = async () => {
   }
 
   const ok = await userProfileStore.unbindGoogle()
+  if (!isMounted) return
   if (!ok) {
     securityAlert.value = {
       level: 'error',
@@ -624,33 +645,48 @@ const formatDate = (raw?: string | null) => {
 }
 
 const loadSecurityData = async () => {
+  const requestId = ++securityLoadRequestId
   securityLoading.value = true
   securityLoadError.value = ''
-  const results = await Promise.all([
-    appStore.loadConfig(),
-    userProfileStore.loadRecentLoginLogs(10),
-    userProfileStore.loadTelegramBinding(),
-    userProfileStore.loadGoogleBinding(),
-  ])
-  if (results.some((result) => result === false)) {
-    securityLoadError.value = userProfileStore.loginLogsError || userProfileStore.securityError || t('personalCenter.common.loadFailed')
+  try {
+    const results = await Promise.all([
+      appStore.loadConfig(),
+      userProfileStore.loadRecentLoginLogs(10),
+      userProfileStore.loadTelegramBinding(),
+      userProfileStore.loadGoogleBinding(),
+    ])
+    if (!isMounted || requestId !== securityLoadRequestId) return
+    if (results.some((result) => result === false)) {
+      securityLoadError.value = userProfileStore.loginLogsError || userProfileStore.securityError || t('personalCenter.common.loadFailed')
+    }
+  } catch (error: unknown) {
+    if (!isMounted || requestId !== securityLoadRequestId) return
+    securityLoadError.value = error instanceof Error && error.message.trim() !== ''
+      ? error.message
+      : t('personalCenter.common.loadFailed')
+  } finally {
+    if (isMounted && requestId === securityLoadRequestId) {
+      securityLoading.value = false
+    }
   }
-  securityLoading.value = false
 }
 
 onMounted(async () => {
   await loadSecurityData()
+  if (!isMounted) return
   const win = window as Window & Record<string, any>
   win[telegramCallbackName] = handleTelegramBind
   renderTelegramWidget()
 
   if (route.query.tgBound === '1') {
     await finishExternalIdentityMutation(t('personalCenter.security.telegramBoundOk'))
+    if (!isMounted) return
     const nextQuery = { ...route.query }
     delete nextQuery.tgBound
     router.replace({ path: route.path, query: nextQuery })
   } else if (route.query.googleBound === '1') {
     await finishExternalIdentityMutation(t('personalCenter.security.googleBindSuccess'))
+    if (!isMounted) return
     const nextQuery = { ...route.query }
     delete nextQuery.googleBound
     router.replace({ path: route.path, query: nextQuery })
@@ -658,6 +694,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  isMounted = false
+  securityLoadRequestId += 1
   const win = window as Window & Record<string, any>
   delete win[telegramCallbackName]
   clearTelegramWidget()

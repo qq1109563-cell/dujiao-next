@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Search, SearchX } from 'lucide-vue-next'
@@ -13,8 +13,10 @@ const router = useRouter()
 const { t } = useI18n()
 const input = ref<HTMLInputElement>()
 const results = ref<HTMLUListElement>()
+const resultsId = useId()
 const phrase = ref(props.initial)
 const composing = ref(false)
+let confirming = false
 const keyword = computed(() => productKeyword(phrase.value))
 const entries = ref<Product[]>([])
 const loading = ref(false)
@@ -25,30 +27,45 @@ const destination = computed(() => ({ path: '/products', query: keyword.value ? 
 function focus() { input.value?.focus() }
 defineExpose({ focus })
 function find() {
-  if (composing.value) return
+  if (composing.value || confirming) return
   emit('close')
   void router.push(destination.value)
 }
-function dismiss(event: KeyboardEvent) {
-  if (event.isComposing || composing.value) return
-  event.preventDefault()
-  emit('close')
+function retrySearch() {
+  // The retry button disappears while loading. Keep focus inside the search form.
+  focus()
+  retry.value++
 }
-function move(event: KeyboardEvent, offset: number) {
-  if (event.isComposing) return
+function onKeydown(event: KeyboardEvent) {
+  // WebKit can report compositionend before the Enter that confirms a candidate.
+  const ime = composing.value || event.isComposing || event.keyCode === 229
+  confirming = ime && event.key === 'Enter'
+  if (ime || event.defaultPrevented) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    emit('close')
+    return
+  }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !entries.value.length) return
   const links = Array.from(results.value?.querySelectorAll('a') ?? [])
   if (!links.length) return
+  const active = document.activeElement
+  const activeLink = links.find(link => link === active || link.contains(active))
+  if (!activeLink && active !== input.value) return
   event.preventDefault()
-  const index = links.indexOf(document.activeElement as HTMLAnchorElement)
+  const offset = event.key === 'ArrowDown' ? 1 : -1
+  const index = activeLink ? links.indexOf(activeLink) : -1
   if (index === -1) links[offset > 0 ? 0 : links.length - 1]?.focus()
   else if (index + offset < 0 || index + offset >= links.length) focus()
   else links[index + offset]?.focus()
 }
-watch([keyword, retry], ([q], _, cleanup) => {
-  let cancelled = false
+watch([keyword, retry, composing], ([q, attempt, editing], previous, cleanup) => {
   failed.value = false
-  loading.value = true
+  loading.value = !editing
   entries.value = []
+  if (editing) return
+  let cancelled = false
   const timer = window.setTimeout(async () => {
     try {
       // Keep the input and submit action available even when thumbnail code is still loading.
@@ -67,30 +84,31 @@ watch([keyword, retry], ([q], _, cleanup) => {
     } finally {
       if (!cancelled) loading.value = false
     }
-  }, q ? 210 : 0)
+  }, q ? (previous && attempt !== previous[1] ? 0 : 210) : 0)
   cleanup(() => { cancelled = true; window.clearTimeout(timer) })
-}, { immediate: true })
+}, { immediate: true, flush: 'sync' })
 </script>
 
 <template>
-  <div class="ug-searchbox" @keydown.down="move($event, 1)" @keydown.up="move($event, -1)" @keydown.esc="dismiss">
+  <div class="ug-searchbox" @keydown="onKeydown">
     <form role="search" class="ug-find" @submit.prevent="find">
       <label><Search :size="18" aria-hidden="true" /><input ref="input" v-model="phrase" type="search" autocomplete="off" enterkeyhint="search"
+        :aria-controls="resultsId" @keyup="confirming = false" @blur="confirming = false" @change="composing = false"
         @compositionstart="composing = true" @compositionend="composing = false" :placeholder="t('unigift.store.placeholder')" :aria-label="t('unigift.search')" maxlength="128" /></label>
       <button type="submit" class="ug-button">{{ t('unigift.send') }}</button>
     </form>
-    <div role="status" class="ug-find__hint">
+    <div v-show="!composing" role="status" class="ug-find__hint" aria-atomic="true">
       <template v-if="loading">{{ t('common.loading') }}</template>
       <template v-else-if="failed">{{ t('unigift.failed') }}</template>
       <template v-else-if="!entries.length">{{ t(keyword ? 'unigift.noResult' : 'unigift.noCards') }}</template>
       <template v-else>{{ t(keyword ? 'unigift.store.matches' : 'unigift.store.browse') }}</template>
     </div>
-    <button v-if="failed" type="button" class="ug-link ug-find__retry" @click="retry++">{{ t('errorBoundary.retry') }}</button>
-    <div v-else-if="!loading && !entries.length" class="ug-find__empty"><SearchX :size="28" />{{ t('unigift.catalog.emptyHint') }}</div>
-    <ul ref="results" class="ug-suggestions" :aria-busy="loading">
+    <button v-if="failed" type="button" class="ug-link ug-find__retry" @click="retrySearch">{{ t('errorBoundary.retry') }}</button>
+    <div v-else-if="!composing && keyword && !loading && !entries.length" class="ug-find__empty"><SearchX :size="28" aria-hidden="true" />{{ t('unigift.catalog.emptyHint') }}</div>
+    <ul :id="resultsId" ref="results" class="ug-suggestions" :aria-busy="loading">
       <component :is="suggestions" v-if="suggestions && entries.length" :entries="entries" @close="emit('close')" />
     </ul>
-    <RouterLink class="ug-link ug-find__all" :to="destination" @click="emit('close')">{{ t(keyword ? 'unigift.store.seeResults' : 'unigift.all') }}<ArrowUpRight :size="17" /></RouterLink>
+    <RouterLink v-if="!composing" class="ug-link ug-find__all" :to="destination" @click="emit('close')">{{ t(keyword ? 'unigift.store.seeResults' : 'unigift.all') }}<ArrowUpRight :size="17" /></RouterLink>
   </div>
 </template>
 

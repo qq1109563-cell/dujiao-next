@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Clock3, PackageOpen, ReceiptText, RefreshCw } from 'lucide-vue-next'
 import { userOrderAPI } from '../../../api'
@@ -22,7 +22,6 @@ interface Order {
   items?: OrderItem[]
   children?: { items?: OrderItem[] }[]
 }
-const props = defineProps<{ failed: boolean }>()
 const profile = useUserProfileStore()
 const auth = useUserAuthStore()
 const { t, locale } = useI18n()
@@ -34,7 +33,7 @@ const fetching = ref(false)
 const unavailable = ref(false)
 const broken = ref(new Set<string>())
 const loading = computed(() => pending.value ? fetching.value : profile.loadingOrders)
-const error = computed(() => pending.value ? unavailable.value : props.failed)
+const error = computed(() => pending.value ? unavailable.value : Boolean(profile.ordersError))
 const orderList = computed<Order[]>(() => pending.value ? awaiting.value : profile.recentOrders)
 const rows = computed(() => orderList.value.map(order => {
   const items = order.items?.length ? order.items : order.children?.flatMap(child => child.items ?? []) ?? []
@@ -77,7 +76,17 @@ function refresh() {
   if (pending.value) void fetchPending(page.value)
   else void profile.loadRecentOrders(5)
 }
-watch(pending, active => { if (active) void fetchPending(1) })
+function switchFilter(nextPending: boolean) {
+  if (pending.value === nextPending) return
+  pending.value = nextPending
+  if (nextPending) void fetchPending(1)
+  else {
+    sequence++
+    fetching.value = false
+    unavailable.value = false
+    void profile.loadRecentOrders(5)
+  }
+}
 onBeforeUnmount(() => { sequence++ })
 </script>
 
@@ -89,8 +98,8 @@ onBeforeUnmount(() => { sequence++ })
     </div>
     <div class="um-filters">
       <div class="um-segment" role="group" :aria-label="t('orders.filters.status')">
-        <button type="button" :aria-pressed="!pending" @click="pending = false">{{ t('unigift.memberV3.recent') }}</button>
-        <button type="button" :aria-pressed="pending" @click="pending = true">{{ t('order.status.pending_payment') }}</button>
+        <button type="button" :aria-pressed="!pending" :disabled="loading" @click="switchFilter(false)">{{ t('unigift.memberV3.recent') }}</button>
+        <button type="button" :aria-pressed="pending" :disabled="loading" @click="switchFilter(true)">{{ t('order.status.pending_payment') }}</button>
       </div>
       <button class="ug-icon" type="button" :aria-label="t('orders.filters.refresh')" :disabled="loading" @click="refresh"><RefreshCw :size="17" aria-hidden="true" /></button>
     </div>

@@ -40,11 +40,6 @@ Promise.all([
 
 void router.isReady().then(() => {
   warmupCommonRoutes()
-  if (getActiveTemplate() === 'unigift') {
-    // Language packs still load on selection. Let the card artwork load first.
-    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
-    if (connection?.saveData || !navigator.onLine || document.hidden) return
-    if (['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '')) return
-  }
-  warmupLocaleMessages()
+  // Unigift loads other languages on demand without competing with card images.
+  if (getActiveTemplate() !== 'unigift') warmupLocaleMessages()
 })

@@ -306,6 +306,11 @@ const activeTab = ref<'product' | 'recharge'>('product')
 
 const switchTab = (tab: 'product' | 'recharge') => {
   if (activeTab.value === tab) return
+  if (tab === 'product') {
+    debouncedLoadRechargeOrders.cancel()
+  } else {
+    debouncedLoadOrders.cancel()
+  }
   activeTab.value = tab
   if (tab === 'product' && !orderLoaded.value) {
     loadOrders(1)
@@ -356,6 +361,9 @@ const finishedCount = computed(
 )
 
 const loadOrders = async (page = 1) => {
+  // Immediate actions (search, reset, refresh, retry) must supersede a queued
+  // keystroke/page request instead of allowing it to run after this request.
+  debouncedLoadOrders.cancel()
   const request = ++orderRequest
   orderFailed.value = false
   orderLoading.value = true
@@ -440,6 +448,9 @@ const rechargeStatusOptions = computed(() => [
 const rechargePendingCount = computed(() => rechargeStats.value['pending'] || 0)
 
 const loadRechargeOrders = async (page = 1) => {
+  // Keep tab-specific immediate actions from being followed by an older
+  // debounced input/page request.
+  debouncedLoadRechargeOrders.cancel()
   const request = ++rechargeRequest
   rechargeFailed.value = false
   rechargeLoading.value = true

@@ -44,6 +44,9 @@ export function useRegister() {
   const imageCaptchaRef = ref<InstanceType<typeof ImageCaptcha> | null>(null)
   const turnstileRef = ref<InstanceType<typeof TurnstileCaptcha> | null>(null)
   let timer: number | undefined
+  let disposed = false
+  let sendRequestId = 0
+  let activeSendRequestId: number | undefined
 
   const captchaConfig = computed(() => appStore.config?.captcha || null)
   const captchaProvider = computed(() => String(captchaConfig.value?.provider || 'none'))
@@ -94,6 +97,10 @@ export function useRegister() {
     return `${localPart}@${domain}`
   })
 
+  watch([registrationEmail, inviteCode, inviteOnlyEnabled], () => {
+    sendRequestId += 1
+  }, { flush: 'sync' })
+
   const getEmailDomain = (value: string): string => {
     const normalized = value.trim().toLowerCase()
     const at = normalized.lastIndexOf('@')
@@ -123,13 +130,20 @@ export function useRegister() {
   formValidation.addRule('password', formValidation.requiredRule())
   formValidation.addRule('password', formValidation.minLengthRule(6))
 
+  const stopCountdown = () => {
+    if (timer !== undefined) {
+      clearInterval(timer)
+      timer = undefined
+    }
+  }
+
   const startCountdown = () => {
+    stopCountdown()
     countdown.value = 60
     timer = window.setInterval(() => {
       countdown.value -= 1
-      if (countdown.value <= 0 && timer) {
-        clearInterval(timer)
-        timer = undefined
+      if (countdown.value <= 0) {
+        stopCountdown()
       }
     }, 1000)
   }
@@ -163,8 +177,10 @@ export function useRegister() {
   }
 
   const performSendCode = async () => {
+    if (disposed || sending.value || countdown.value > 0) return
     error.value = ''
     const currentEmail = registrationEmail.value
+    const currentInviteCode = inviteOnlyEnabled.value ? inviteCode.value.trim() : ''
     if (!currentEmail) {
       error.value = t('auth.register.errors.emailRequired')
       return
@@ -172,8 +188,6 @@ export function useRegister() {
     if (inviteCodeMissing()) return
     touchRegistrationEmail()
     if (formValidation.hasError('email')) return
-    if (countdown.value > 0) return
-
     if (sendCodeCaptchaEnabled.value && captchaProvider.value === 'image') {
       if (!captchaPayload.value.captcha_id || !captchaPayload.value.captcha_code) {
         error.value = t('auth.common.captchaRequired')
@@ -187,16 +201,23 @@ export function useRegister() {
       }
     }
 
+    const requestId = ++sendRequestId
+    activeSendRequestId = requestId
     sending.value = true
     try {
       await userAuthStore.sendVerifyCode({
         email: currentEmail,
         purpose: 'register',
-        invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
+        invite_code: inviteOnlyEnabled.value ? currentInviteCode : undefined,
         captcha_payload: getCaptchaPayload(),
       })
-      startCountdown()
+      if (!disposed && requestId === sendRequestId && registrationEmail.value === currentEmail &&
+        (inviteOnlyEnabled.value ? inviteCode.value.trim() : '') === currentInviteCode) {
+        startCountdown()
+      }
     } catch (err: any) {
+      if (disposed || requestId !== sendRequestId || registrationEmail.value !== currentEmail ||
+        (inviteOnlyEnabled.value ? inviteCode.value.trim() : '') !== currentInviteCode) return
       error.value = err.message || t('auth.register.errors.sendCodeFailed')
       if (captchaProvider.value === 'image') {
         imageCaptchaRef.value?.refresh()
@@ -206,11 +227,15 @@ export function useRegister() {
         turnstileToken.value = ''
       }
     } finally {
-      sending.value = false
+      if (!disposed && activeSendRequestId === requestId) {
+        sending.value = false
+        activeSendRequestId = undefined
+      }
     }
   }
 
   const performRegister = async () => {
+    if (disposed || userAuthStore.loading) return
     error.value = ''
     const currentEmail = registrationEmail.value
     if (!formValidation.validateAll({ email: currentEmail, password: password.value })) return
@@ -231,9 +256,11 @@ export function useRegister() {
         agreement_accepted: agreed.value,
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
       })
-      router.push('/me/orders')
+      if (!disposed) router.push('/me/orders')
     } catch (err: any) {
-      error.value = err.message || t('auth.register.errors.registerFailed')
+      if (!disposed) {
+        error.value = err.message || t('auth.register.errors.registerFailed')
+      }
     }
   }
 
@@ -245,10 +272,11 @@ export function useRegister() {
   })
 
   onUnmounted(() => {
-    if (timer) {
-      clearInterval(timer)
-      timer = undefined
-    }
+    disposed = true
+    sendRequestId += 1
+    handleSendCode.cancel()
+    handleRegister.cancel()
+    stopCountdown()
   })
 
   return {

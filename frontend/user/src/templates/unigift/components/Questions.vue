@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Plus } from 'lucide-vue-next'
@@ -15,6 +15,7 @@ const app = useAppStore()
 const auth = useUserAuthStore()
 const showContact = computed(() => props.panel ? props.hasSupport : !!supportLink(app.config))
 const list = ref<HTMLElement>()
+let revealingNode: HTMLDetailsElement | undefined
 const topics = [
   { id: 'region', question: 'helpExtra.regionQ', steps: ['regionStart', 'regionAccount', 'regionCheck'] },
   { id: 'delivery', question: 'deliveryQ', answer: 'lookUpTip' },
@@ -24,14 +25,21 @@ const topics = [
 ]
 const visibleTopics = computed(() => props.generic ? topics.filter(item => ['delivery', 'refund'].includes(item.id)) : topics)
 
-function reveal(hash = route.hash) {
+async function reveal(hash = route.hash, options: { scroll?: boolean } = {}) {
   const topic = visibleTopics.value.find(row => '#' + row.id === hash)
   if (!topic) return
   const node = list.value?.querySelector<HTMLDetailsElement>('#' + topic.id)
   if (!node) return
   const trigger = document.activeElement
-  node.open = true
-  node.scrollIntoView({ block: 'start' })
+  if (!node.open) {
+    revealingNode = node
+    node.open = true
+  } else {
+    revealingNode = undefined
+  }
+  await nextTick()
+  if (route.hash !== hash || !node.isConnected || !node.open) return
+  if (options.scroll) node.scrollIntoView({ block: 'start' })
   // Chromium can reset focus after same-document fragment navigation.
   requestAnimationFrame(() => {
     if (route.hash !== hash || !node.isConnected || !node.open) return
@@ -42,12 +50,23 @@ function reveal(hash = route.hash) {
 }
 function fitAnswer(event: Event) {
   const row = event.currentTarget as HTMLDetailsElement
+  if (revealingNode === row) {
+    revealingNode = undefined
+    return
+  }
   // Scroll only when the expanded answer would fall behind the header or dock.
   if (row.open) row.scrollIntoView({ block: 'nearest' })
 }
-defineExpose({ reveal })
-watch(() => route.hash, value => reveal(value), { flush: 'post' })
-onMounted(reveal)
+function closeAnswer(event: KeyboardEvent) {
+  const summary = event.currentTarget as HTMLElement
+  const row = summary.parentElement as HTMLDetailsElement | null
+  if (!row?.open) return
+  row.open = false
+  summary.focus({ preventScroll: true })
+}
+defineExpose({ reveal: (hash: string) => reveal(hash, { scroll: true }) })
+watch(() => route.hash, value => { void reveal(value) }, { flush: 'post' })
+onMounted(() => { void reveal(route.hash) })
 </script>
 
 <template>
@@ -55,7 +74,7 @@ onMounted(reveal)
     <h2 id="ug-help-title">{{ t('unigift.questions') }}</h2>
     <div ref="list" class="ug-faq-list">
       <details v-for="topic in visibleTopics" :id="topic.id" :key="topic.id" @toggle="fitAnswer">
-        <summary>
+        <summary @keydown.esc.prevent="closeAnswer">
           {{ t(generic && topic.id === 'delivery' ? 'unigift.store.orderGuide' : 'unigift.' + topic.question) }}
           <Plus :size="20" :stroke-width="1.7" aria-hidden="true" />
         </summary>

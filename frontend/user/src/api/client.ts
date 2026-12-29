@@ -1,5 +1,6 @@
 import i18n from '../i18n'
 import { isPublicAuthEndpoint } from '../utils/authEndpoints'
+import { readStorage, removeStorage } from '../utils/browserStorage'
 
 export const t = (key: string, params?: Record<string, any>) =>
     (params ? i18n.global.t(key, params) : i18n.global.t(key)) as string
@@ -57,6 +58,13 @@ function getHttpErrorMessage(status: number): string {
     }
 }
 
+// Only transient transport failures from idempotent reads can be retried.
+function requestError(message: string, status?: number) {
+    return Object.assign(new Error(message), {
+        transient: status === undefined || [408, 500, 502, 503, 504].includes(status),
+    })
+}
+
 function createClient(injectAuth: boolean) {
     const baseURL = `${API_BASE_URL}${API_PREFIX}`
     // 与后端 http.Server WriteTimeout（60s）对齐
@@ -82,7 +90,7 @@ function createClient(injectAuth: boolean) {
         }
 
         if (injectAuth) {
-            const token = localStorage.getItem('user_token')
+            const token = readStorage('user_token')
             if (token && !headers['Authorization']) {
                 headers['Authorization'] = `Bearer ${token}`
             }
@@ -108,11 +116,11 @@ function createClient(injectAuth: boolean) {
             if (err.name === 'AbortError') {
                 const message = t('common.api.timeout')
                 console.error('Request Timeout:', message)
-                return Promise.reject(new Error(message))
+                return Promise.reject(requestError(message))
             }
             const message = t('common.api.networkError')
             console.error('Network Error:', message)
-            return Promise.reject(new Error(message))
+            return Promise.reject(requestError(message))
         } finally {
             clearTimeout(timer)
         }
@@ -122,7 +130,7 @@ function createClient(injectAuth: boolean) {
             if (!response.ok) {
                 const message = getHttpErrorMessage(response.status)
                 console.error('HTTP Error:', message)
-                return Promise.reject(new Error(message))
+                return Promise.reject(requestError(message, response.status))
             }
             const blob = await response.blob()
             return { data: blob }
@@ -138,13 +146,13 @@ function createClient(injectAuth: boolean) {
                 const message = getHttpErrorMessage(status)
                 if (status === 401) {
                     if (injectAuth && !isPublicAuthEndpoint(path)) {
-                        localStorage.removeItem('user_token')
-                        localStorage.removeItem('user_profile')
+                        removeStorage('user_token')
+                        removeStorage('user_profile')
                         window.location.href = '/auth/login'
                     }
                 }
                 console.error('HTTP Error:', message)
-                return Promise.reject(new Error(message))
+                return Promise.reject(requestError(message, response.status))
             }
             console.error('API Error: No response data')
             return Promise.reject(new Error(t('common.api.responseMissing')))
@@ -155,19 +163,19 @@ function createClient(injectAuth: boolean) {
             const status = response.status
             const message = data?.msg || getHttpErrorMessage(status)
             if (status === 401 && injectAuth && !isPublicAuthEndpoint(path)) {
-                localStorage.removeItem('user_token')
-                localStorage.removeItem('user_profile')
+                removeStorage('user_token')
+                removeStorage('user_profile')
                 window.location.href = '/auth/login'
             }
             console.error('HTTP Error:', message)
-            return Promise.reject(new Error(message))
+            return Promise.reject(requestError(message, response.status))
         }
 
         // Business error check
         if (typeof data.status_code !== 'undefined' && data.status_code !== 0) {
             if (data.status_code === 401 && injectAuth && !isPublicAuthEndpoint(path)) {
-                localStorage.removeItem('user_token')
-                localStorage.removeItem('user_profile')
+                removeStorage('user_token')
+                removeStorage('user_profile')
                 window.location.href = '/auth/login'
                 return Promise.reject(new Error(t('common.api.unauthorized')))
             }
