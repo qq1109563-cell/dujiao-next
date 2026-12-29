@@ -51,12 +51,19 @@ const writeAttribution = (code: string) => {
     localStorage.setItem(AFFILIATE_STORAGE_KEY, JSON.stringify(payload))
 }
 
+let temporaryVisitorKey = ''
 const ensureVisitorKey = () => {
     if (typeof window === 'undefined') return ''
     const existing = String(localStorage.getItem(AFFILIATE_VISITOR_KEY) || '').trim()
     if (existing) return existing
-    const next = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
-    localStorage.setItem(AFFILIATE_VISITOR_KEY, next)
+    // The same key must survive both the preview and order confirmation if storage is full.
+    const next = temporaryVisitorKey || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`
+    try {
+        localStorage.setItem(AFFILIATE_VISITOR_KEY, next)
+        temporaryVisitorKey = ''
+    } catch {
+        temporaryVisitorKey = next
+    }
     return next
 }
 
@@ -71,12 +78,7 @@ export const getAffiliateCode = () => {
     return attribution?.code || ''
 }
 
-export const getAffiliateVisitorKey = () => {
-    if (typeof window === 'undefined') return ''
-    const existing = String(localStorage.getItem(AFFILIATE_VISITOR_KEY) || '').trim()
-    if (existing) return existing
-    return ensureVisitorKey()
-}
+export const getAffiliateVisitorKey = ensureVisitorKey
 
 export const clearAffiliateCode = () => {
     if (typeof window === 'undefined') return

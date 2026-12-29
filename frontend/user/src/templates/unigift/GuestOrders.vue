@@ -22,7 +22,6 @@ const numberInput = ref<HTMLInputElement>()
 const form = ref<HTMLFormElement>()
 const resultArea = ref<HTMLElement>()
 const errorText = ref<HTMLElement>()
-const listSize = pagination.value.page_size
 const pending = ref(false)
 const busy = computed(() => loading.value || pending.value)
 const showResults = computed(() => hasSavedAuth.value && !!email.value && !!orderPassword.value
@@ -52,8 +51,6 @@ async function search(all = false) {
     orderNo.value = ''
     numberOpen.value = false
   }
-  // An exact-number response uses a one-item page regardless of our requested page size.
-  if (!orderNo.value) pagination.value.page_size = listSize
   submittedNumber.value = orderNo.value
   pending.value = true
   try {
@@ -70,6 +67,7 @@ function turnPage(page: number) {
 }
 
 function clear() {
+  pending.value = false
   submittedNumber.value = ''
   numberOpen.value = false
   clearSaved()
@@ -129,7 +127,7 @@ const rows = computed(() => orders.value.map(order => ({ order, summary: itemSum
             <LoaderCircle v-if="busy" class="uo-spinner" aria-hidden="true" :size="17" />
             <Search v-else aria-hidden="true" :size="17" />{{ busy ? t('guestOrders.searching') : t('guestOrders.search') }}
           </button>
-          <button v-if="hasSavedAuth" type="button" class="uo-link" :disabled="busy" @click="clear">{{ t('unigift.orders.clear') }}</button>
+          <button v-if="hasSavedAuth" type="button" class="uo-link" @click="clear">{{ t('unigift.orders.clear') }}</button>
         </div>
         <p v-if="hasSavedAuth" class="uo-note">{{ t('unigift.orders.privacy') }}</p>
       </form>

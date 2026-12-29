@@ -2031,6 +2031,7 @@
     "fulfillmentDownload": "Download",
     "fulfillmentTotalLines": "{count} items in total",
     "fulfillmentDownloading": "Downloading...",
+    "fulfillmentDownloadFailed": "Could not download the delivery. Refresh the order and try again.",
     "fulfillmentTruncatedHint": "Showing first 100 items only. Please download for full content."
   },
   "guestOrders": {

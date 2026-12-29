@@ -90,13 +90,8 @@ export function useCart() {
 
   const handleQtyChange = (item: CartItem, event: Event) => {
     const target = event.target as HTMLInputElement
-    const value = parseInt(target.value, 10)
-    const purchaseMin = itemPurchaseMin(item)
-    if (!Number.isFinite(value) || value < purchaseMin) {
-      target.value = String(item.quantity)
-      return
-    }
-    updateQty(item, value)
+    const value = /^[0-9]+$/.test(target.value) ? parseInteger(target.value) : null
+    if (value !== null) updateQty(item, value)
     target.value = String(item.quantity)
   }
 

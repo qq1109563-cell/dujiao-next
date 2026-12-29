@@ -293,7 +293,8 @@ export function useCheckout(options: { hidePrice?: DetailPricePolicy; confirmQuo
   const guestEmail = ref('')
   const guestPassword = ref('')
   const GUEST_PASSWORD_MIN_LENGTH = 6
-  const guestPasswordValid = computed(() => guestPassword.value.trim().length >= GUEST_PASSWORD_MIN_LENGTH)
+  // The order service counts Unicode code points after trimming.
+  const guestPasswordValid = computed(() => Array.from(guestPassword.value.trim()).length >= GUEST_PASSWORD_MIN_LENGTH)
   const guestCaptchaPayload = ref<CaptchaPayload>({})
   const guestTurnstileToken = ref('')
   const guestImageCaptchaRef = ref<InstanceType<typeof ImageCaptcha> | null>(null)
@@ -741,7 +742,7 @@ export function useCheckout(options: { hidePrice?: DetailPricePolicy; confirmQuo
       couponRefreshing.value = false
       return
     }
-    if (isGuestCheckout.value && (!guestEmail.value.trim() || !guestPassword.value.trim() || !guestEmailValid.value)) {
+    if (isGuestCheckout.value && (!guestEmailValid.value || !guestPasswordValid.value)) {
       preview.value = null
       orderPaymentChannels.value = []
       previewError.value = ''

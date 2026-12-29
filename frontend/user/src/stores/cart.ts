@@ -83,7 +83,12 @@ const clampCartQuantity = (quantity: number, maxPurchaseQuantity?: number, minPu
 }
 
 const loadCartItems = (): CartItem[] => {
-    const raw = localStorage.getItem('cart_items')
+    let raw: string | null
+    try {
+        raw = localStorage.getItem('cart_items')
+    } catch {
+        return []
+    }
     if (!raw) return []
     try {
         const parsed = JSON.parse(raw)
@@ -128,7 +133,13 @@ export const useCartStore = defineStore('cart', () => {
     const totalItems = computed(() => items.value.reduce((sum, item) => sum + item.quantity, 0))
 
     const persist = () => {
-        localStorage.setItem('cart_items', JSON.stringify(items.value))
+        // A completed order must still reach its payment page if storage is full.
+        try {
+            if (items.value.length) localStorage.setItem('cart_items', JSON.stringify(items.value))
+            else localStorage.removeItem('cart_items')
+        } catch {
+            // Keep the live cart available when the browser denies storage access.
+        }
     }
 
     const addItem = (item: CartItem, quantity = 1) => {
@@ -165,6 +176,7 @@ export const useCartStore = defineStore('cart', () => {
             existing.minPurchaseQuantity = normalizedItem.minPurchaseQuantity
             existing.maxPurchaseQuantity = normalizedItem.maxPurchaseQuantity
             existing.purchaseType = normalizedItem.purchaseType
+            existing.paymentChannelIds = normalizedItem.paymentChannelIds
             existing.fulfillmentType = normalizedItem.fulfillmentType
             existing.manualFormSchema = normalizedItem.manualFormSchema
             existing.skuId = normalizedItem.skuId

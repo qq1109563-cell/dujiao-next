@@ -19,9 +19,11 @@ export function useGuestOrders() {
   const loading = ref(false)
   const error = ref('')
   const orders = ref<any[]>([])
+  const listPageSize = 20
+  let requestId = 0
   const pagination = ref({
     page: 1,
-    page_size: 20,
+    page_size: listPageSize,
     total: 0,
     total_page: 1,
   })
@@ -44,6 +46,9 @@ export function useGuestOrders() {
   }
 
   const clearSaved = () => {
+    requestId++
+    debouncedLoadOrders.cancel()
+    loading.value = false
     clearGuestOrderAuth()
     savedAuth.value = { email: '', order_password: '' }
     email.value = ''
@@ -52,7 +57,7 @@ export function useGuestOrders() {
     orders.value = []
     pagination.value = {
       page: 1,
-      page_size: 20,
+      page_size: listPageSize,
       total: 0,
       total_page: 1,
     }
@@ -70,25 +75,30 @@ export function useGuestOrders() {
   }
 
   const loadOrders = async (page: number) => {
+    const current = ++requestId
     loading.value = true
+    error.value = ''
     try {
       const response = await guestOrderAPI.list({
         email: email.value,
         order_password: orderPassword.value,
         order_no: orderNo.value || undefined,
         page,
-        page_size: pagination.value.page_size,
+        // The exact-number endpoint always responds with a one-item page.
+        page_size: listPageSize,
       })
+      if (current !== requestId) return
       orders.value = response.data.data || []
       pagination.value = response.data.pagination || pagination.value
       if (orderNo.value && orders.value.length === 0) {
         error.value = t('guestOrders.errors.notFound')
       }
     } catch (err: any) {
+      if (current !== requestId) return
       orders.value = []
       error.value = err.message || t('guestOrders.errors.searchFailed')
     } finally {
-      loading.value = false
+      if (current === requestId) loading.value = false
     }
   }
 
@@ -160,6 +170,7 @@ export function useGuestOrders() {
   })
 
   onUnmounted(() => {
+    requestId++
     debouncedLoadOrders.cancel()
   })
 

@@ -6,6 +6,7 @@ import { debounceAsync } from '../utils/debounce'
 import { clearGuestOrderAuth, loadGuestOrderAuth, saveGuestOrderAuth } from '../utils/guestOrderAuth'
 import { resolveGuestOrderDetailViewState } from '../utils/guestOrderDetailState'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
+import { useFulfillmentDownload } from './useFulfillmentDownload'
 
 /**
  * 游客订单详情逻辑（classic + vault 共用）。
@@ -22,29 +23,10 @@ export function useGuestOrderDetail() {
     email: '',
     order_password: '',
   })
-  const fulfillmentDownloading = ref(false)
-
   const helpers = useOrderDisplayHelpers(order)
-
-  const handleDownloadFulfillment = async (orderNo: string) => {
-    if (fulfillmentDownloading.value) return
-    fulfillmentDownloading.value = true
-    try {
-      const res = await guestOrderAPI.downloadFulfillment(orderNo, {
-        email: auth.value.email,
-        order_password: auth.value.order_password,
-      })
-      const blob = new Blob([res.data], { type: 'text/plain; charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `fulfillment-${orderNo}.txt`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {} finally {
-      fulfillmentDownloading.value = false
-    }
-  }
+  const { fulfillmentDownloading, handleDownloadFulfillment } = useFulfillmentDownload(
+    order, orderNo => guestOrderAPI.downloadFulfillment(orderNo, auth.value),
+  )
 
   const loadSavedAuth = () => {
     auth.value = loadGuestOrderAuth()
@@ -69,12 +51,12 @@ export function useGuestOrderDetail() {
       const response = await guestOrderAPI.detail(String(route.params.order_no || '').trim(), {
         email: auth.value.email,
         order_password: auth.value.order_password,
-      })
+      }, { silentBusinessError: true })
       order.value = response.data.data
       authError.value = ''
     } catch (error) {
       order.value = null
-      authError.value = t('guestOrderDetail.authInvalid')
+      authError.value = error instanceof Error && error.message ? error.message : t('guestOrderDetail.authInvalid')
     } finally {
       loading.value = false
     }

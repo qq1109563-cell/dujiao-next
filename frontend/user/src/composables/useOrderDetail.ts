@@ -6,6 +6,7 @@ import { debounceAsync } from '../utils/debounce'
 import { useConfirmDialog } from './useConfirmDialog'
 import { toast } from './useToast'
 import { useOrderDisplayHelpers } from './useOrderDisplayHelpers'
+import { useFulfillmentDownload } from './useFulfillmentDownload'
 
 /**
  * 已登录用户订单详情逻辑（classic + vault 共用）。
@@ -18,26 +19,10 @@ export function useOrderDetail() {
 
   const loading = ref(true)
   const order = ref<any>(null)
-  const fulfillmentDownloading = ref(false)
-
   const helpers = useOrderDisplayHelpers(order)
-
-  const handleDownloadFulfillment = async (orderNo: string) => {
-    if (fulfillmentDownloading.value) return
-    fulfillmentDownloading.value = true
-    try {
-      const res = await userOrderAPI.downloadFulfillment(orderNo)
-      const blob = new Blob([res.data], { type: 'text/plain; charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `fulfillment-${orderNo}.txt`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {} finally {
-      fulfillmentDownloading.value = false
-    }
-  }
+  const { fulfillmentDownloading, handleDownloadFulfillment } = useFulfillmentDownload(
+    order, userOrderAPI.downloadFulfillment,
+  )
 
   const loadOrder = async () => {
     loading.value = true

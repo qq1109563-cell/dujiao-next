@@ -72,6 +72,7 @@ export function usePayment() {
   let generation = 0
   let disposed = false
   let retryLatest = false
+  const returnedFromCashier = ref(false)
   const isCurrent = (id: number) => !disposed && id === generation && route.name === 'payment'
 
   const routeQueryValueToString = (value: unknown): string => {
@@ -205,7 +206,10 @@ export function usePayment() {
 
   const paymentResultTitle = computed(() => t(resolvePaymentResultTitleKey(interactionMode.value)))
   const paymentGuideTitle = computed(() => paymentPresentationMode.value === 'redirect' ? t('payment.redirectTitle') : t('payment.qrTitle'))
-  const paymentGuideTip = computed(() => paymentPresentationMode.value === 'redirect' ? t('payment.redirectTip') : t('payment.qrTip'))
+  const paymentGuideTip = computed(() => {
+    if (returnedFromCashier.value) return t('unigift.ordersV3.safePayment')
+    return paymentPresentationMode.value === 'redirect' ? t('payment.redirectTip') : t('payment.qrTip')
+  })
 
   const showPayLink = computed(() => {
     return paymentPresentationMode.value === 'redirect' || Boolean(payLink.value)
@@ -334,20 +338,19 @@ export function usePayment() {
     if (v) useBalance.value = true
   }, { immediate: true })
 
+  const orderDeadline = computed(() => Date.parse(order.value?.expires_at))
   const expiresAtMs = computed(() => {
-    const raw = paymentResult.value?.expires_at || order.value?.expires_at
-    if (!raw) return null
-    const ts = new Date(raw).getTime()
-    if (Number.isNaN(ts)) return null
-    return ts
+    const paymentDeadline = Date.parse(paymentResult.value?.expires_at)
+    if (!Number.isFinite(orderDeadline.value)) return Number.isFinite(paymentDeadline) ? paymentDeadline : null
+    return Number.isFinite(paymentDeadline) ? Math.min(orderDeadline.value, paymentDeadline) : orderDeadline.value
   })
-
-  const orderExpired = computed(() => {
-    if (!order.value?.expires_at) return false
-    const ts = new Date(order.value.expires_at).getTime()
-    if (Number.isNaN(ts)) return false
-    return ts <= appStore.getServerTime()
-  })
+  const orderExpired = computed(() => order.value?.status === 'expired' ||
+    (order.value?.status === 'pending_payment' && orderDeadline.value <= now.value))
+  const canPayNow = () => order.value?.status === 'pending_payment' &&
+    (!Number.isFinite(orderDeadline.value) || orderDeadline.value > appStore.getServerTime())
+  const discardExpiredCache = () => {
+    if (Date.parse(cachedPayment.value?.expires_at) <= appStore.getServerTime()) cachedPayment.value = null
+  }
   const orderCanceled = computed(() => order.value?.status === 'canceled')
   const paymentAlert = computed<PageAlert | null>(() => {
     if (redirecting.value) {
@@ -373,6 +376,9 @@ export function usePayment() {
         level: 'error' as const,
         message: error.value,
       }
+    }
+    if (returnedFromCashier.value && !paymentResult.value && order.value?.status === 'pending_payment') {
+      return { level: 'warning', message: t('unigift.ordersV3.safePayment') }
     }
     return null
   })
@@ -509,7 +515,7 @@ export function usePayment() {
     return channelAmountLimitHint(channel)
   })
   const canSubmitPayment = computed(() => {
-    if (submitting.value) return false
+    if (submitting.value || order.value?.status !== 'pending_payment') return false
     if (walletOnlyPayment.value && expectedOnlinePayCents.value > 0) return false
     if (!walletOnlyPayment.value && requiresOnlineChannel.value && !selectedChannelId.value) return false
     if (requiresOnlineChannel.value && selectedChannelAmountHint.value) return false
@@ -629,12 +635,13 @@ export function usePayment() {
         orderPaymentChannels.value = []
         orderPaymentChannelsLoaded.value = false
         if (isGuest.value) {
-          guestAuthError.value = t('payment.guestAuthInvalid')
+          guestAuthError.value = err instanceof Error && err.message ? err.message : t('payment.guestAuthInvalid')
         }
       }
     } finally {
       try {
         if (isCurrent(id) && order.value) {
+          now.value = appStore.getServerTime()
           if (orderCanceled.value) {
             if (!silent) {
               error.value = t('payment.orderCanceled')
@@ -767,7 +774,7 @@ export function usePayment() {
   }
 
   const openPayLinkInCompatibleWindow = (automatic = false) => {
-    if (!payLink.value) return
+    if (!payLink.value || !canPayNow() || Date.parse(paymentResult.value?.expires_at) <= appStore.getServerTime()) return
     if (isTelegramMiniApp.value) {
       telegramMiniAppStore.openLink(payLink.value)
     } else if (resolvePaymentLinkNavigationTarget(automatic) === 'current-tab') {
@@ -810,9 +817,10 @@ export function usePayment() {
       } else {
         response = await paymentAPI.latest({ order_no: orderNoResolved.value })
       }
-      if (!isCurrent(id) || paymentResult.value || order.value?.status !== 'pending_payment' || orderExpired.value) return
+      if (!isCurrent(id) || paymentResult.value || !canPayNow()) return
       retryLatest = false
       const data = response.data.data
+      if (Date.parse(data?.expires_at) <= appStore.getServerTime()) return
       if (data && (data.pay_url || data.qr_code)) {
         cachedPayment.value = data
         paymentResult.value = data
@@ -821,7 +829,7 @@ export function usePayment() {
         void captureCurrentPayment({ silent: true })
         startCountdown()
         // 对 redirect / WAP / page 跳转类模式自动进入收银台。
-        if (shouldAutoOpenPaymentLink(data)) {
+        if (!returnedFromCashier.value && shouldAutoOpenPaymentLink(data)) {
           openPayLinkInCompatibleWindow(true)
         }
       }
@@ -960,6 +968,10 @@ export function usePayment() {
     // 支持所有支付方式的回调同步跳转
     const hasReturn = paymentReturnMarkers.some(marker => readRouteQueryValue(marker).toLowerCase() === '1')
 
+    // Retain this across router.replace and delayed guest authentication.
+    if (hasReturn || readRouteQueryValue('session_id') || readRouteQueryValue('token') || readRouteQueryValue('payer_id')) {
+      returnedFromCashier.value = true
+    }
     if (!hasReturn) return
     if (!orderNoQuery.value) return
 
@@ -976,7 +988,7 @@ export function usePayment() {
 
   const performPayment = async () => {
     const id = generation
-    if (!isCurrent(id)) return
+    if (!isCurrent(id) || submitting.value || !canPayNow()) return
     error.value = ''
     if (!orderNoResolved.value) {
       error.value = t('payment.orderNotFound')
@@ -990,14 +1002,7 @@ export function usePayment() {
       error.value = selectedChannelAmountHint.value
       return
     }
-    if (orderCanceled.value) {
-      error.value = t('payment.orderCanceled')
-      return
-    }
-    if (orderExpired.value) {
-      error.value = t('payment.orderExpired')
-      return
-    }
+    discardExpiredCache()
     if (requiresOnlineChannel.value && cachedPayment.value && selectedChannelId.value && selectedChannelId.value === cachedPayment.value.channel_id) {
       paymentResult.value = cachedPayment.value
       openedPayWindow.value = false
@@ -1153,6 +1158,7 @@ export function usePayment() {
 
   const resetPaymentRouteState = () => {
     generation++
+    returnedFromCashier.value = false
     orderPaymentChannelsRequestId.value++
     submitting.value = false
     handlePayment.cancel()
@@ -1171,7 +1177,8 @@ export function usePayment() {
   }
 
   const restoreCachedPayment = () => {
-    if (!cachedPayment.value) return
+    discardExpiredCache()
+    if (!cachedPayment.value || !canPayNow()) return
     const restorePolicy = getCachedPaymentRestorePolicy()
     paymentResult.value = cachedPayment.value
     selectedChannelId.value = cachedPayment.value.channel_id || null
@@ -1188,7 +1195,9 @@ export function usePayment() {
   }
 
   const handleChangePaymentMethod = () => {
+    discardExpiredCache()
     resetPayment('change_payment_method')
+    startCountdown()
   }
 
   const formatDate = (raw?: string) => {
@@ -1441,6 +1450,7 @@ export function usePayment() {
     showQRCode,
     qrImageUrl,
     // status
+    expiresAtMs,
     orderExpired,
     orderCanceled,
     paymentAlert,

@@ -51,14 +51,13 @@ const resolveActiveSkus = (product: any) => {
 const resolveMatchedSku = (item: CartItem, activeSkus: any[]) => {
   const skuId = normalizeSkuId(item.skuId)
   if (skuId > 0) {
-    const matchedById = activeSkus.find((sku: any) => normalizeSkuId(sku?.id) === skuId)
-    if (matchedById) return matchedById
+    // Checkout submits the original ID. Never quote a different variant for that ID.
+    return activeSkus.find((sku: any) => normalizeSkuId(sku?.id) === skuId)
   }
 
   const skuCode = normalizeSkuCode(item.skuCode)
   if (skuCode) {
-    const matchedByCode = activeSkus.find((sku: any) => normalizeSkuCode(sku?.sku_code) === skuCode)
-    if (matchedByCode) return matchedByCode
+    return activeSkus.find((sku: any) => normalizeSkuCode(sku?.sku_code) === skuCode)
   }
 
   if (activeSkus.length === 1) {
@@ -112,11 +111,15 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
     const product = productMap.get(slug)
     if (!product) continue
 
-    const activeSkus = resolveActiveSkus(product)
-    if (activeSkus.length === 0) continue
-
-    const matchedSku = resolveMatchedSku(item, activeSkus)
-    if (!matchedSku) continue
+    const matchedSku = resolveMatchedSku(item, resolveActiveSkus(product))
+    if (!matchedSku || Number(product.id) !== item.productId) {
+      // Keep the original selection visible and block checkout until it is available again.
+      cartStore.patchItem(item.productId, item.skuId, {
+        skuStockQuantityHidden: true,
+        skuStockStatus: 'out_of_stock',
+      })
+      continue
+    }
 
     const manualStockTotal = normalizeManualStockTotal(matchedSku?.manual_stock_total)
     const manualStockLocked = normalizeStockNumber(matchedSku?.manual_stock_locked)
@@ -129,6 +132,9 @@ export const refreshCartStockSnapshots = async (cartStore: CartStoreLike) => {
 
     cartStore.patchItem(item.productId, item.skuId, {
       ...resolveCartPricingSnapshot(product, matchedSku),
+      purchaseType: product.purchase_type || item.purchaseType,
+      // The public product response omits this field when all channels are available.
+      paymentChannelIds: Array.isArray(product.payment_channel_ids) ? product.payment_channel_ids : undefined,
       skuCode: String(matchedSku?.sku_code || item.skuCode || ''),
       skuSpecValues: (matchedSku?.spec_values && typeof matchedSku.spec_values === 'object')
         ? matchedSku.spec_values

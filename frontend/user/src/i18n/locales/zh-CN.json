@@ -1977,6 +1977,7 @@
     "fulfillmentDownload": "下载交付内容",
     "fulfillmentTotalLines": "共 {count} 条交付内容",
     "fulfillmentDownloading": "下载中...",
+    "fulfillmentDownloadFailed": "交付内容下载失败，请刷新订单后重试。",
     "fulfillmentTruncatedHint": "当前仅显示前 100 条预览，请下载获取完整交付内容"
   },
   "guestOrders": {

@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { CircleCheck, Clock3, RefreshCw } from 'lucide-vue-next'
 import { usePayment } from '../../composables/usePayment'
-import { useAppStore } from '../../stores/app'
 import PaymentChannelSelector from '../../components/payment/PaymentChannelSelector.vue'
 import OrderGuestFields from './components/OrderGuestFields.vue'
 import OrderPage from './components/OrderPage.vue'
@@ -16,7 +15,6 @@ import { orderDestination, paymentState } from './orders'
 
 const { t } = useI18n()
 const route = useRoute()
-const store = useAppStore()
 const {
   loading, submitting, order, paymentResult, selectedChannelId, copied, walletAddressCopied,
   openedPayWindow, cachedPayment, guestAuth, guestAuthError, walletLoading, useBalance,
@@ -24,7 +22,7 @@ const {
   selectedChannelName, cachedChannelName, resultChannelName, paymentResultTitle, paymentGuideTip,
   showPayLink, showTelegramPayHint, payLinkOpenedTip,
   cryptoWalletAddress, cryptoPaymentDetails, qrUsingPayLinkFallback, showQRCode, qrImageUrl,
-  orderExpired, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
+  orderExpired, expiresAtMs, paymentAlert, countdownExpired, countdownText, showCountdown, showResultView, pollingActive, orderItems,
   customerFeeApplied, customerFeeAmountDisplay, payableAmountDisplay, walletBalanceDisplay,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents, requiresOnlineChannel,
   paymentWalletPaidDisplay, paymentOnlinePayDisplay, isChannelDisabledForAmount, channelAmountLimitHint, canSubmitPayment,
@@ -32,16 +30,7 @@ const {
   handleCopyPayLink, handleCopyWalletAddress, handleOpenPayLink, restoreCachedPayment, handleChangePaymentMethod,
   handlePayment, handleGuestAuthSubmit, handleRefresh,
 } = usePayment()
-const state = computed(() => {
-  const elapsed = showCountdown.value && countdownExpired.value
-  const deadline = Date.parse(order.value?.expires_at)
-  return paymentState(order.value?.status, orderExpired.value || (elapsed && deadline <= store.getServerTime()), elapsed)
-})
-function changeMethod() {
-  // The shared payment flow resumes a cached request for the same channel. Discard an expired link first.
-  if (Date.parse(cachedPayment.value?.expires_at) <= store.getServerTime()) cachedPayment.value = null
-  handleChangePaymentMethod()
-}
+const state = computed(() => paymentState(order.value?.status, orderExpired.value, countdownExpired.value))
 const missingReference = computed(() => !Object.entries(route.query).some(([key, value]) =>
   /^(?:amp;)*(?:order_no|out_trade_no|recharge_no)$/i.test(key) && String(value ?? '').trim()))
 const waiting = ref(false)
@@ -91,7 +80,7 @@ async function once(action: () => Promise<unknown>) {
       <p v-if="paymentAlert?.level === 'success' && ['paid','fulfilling','partially_delivered','completed','delivered'].includes(order.status)" class="uo-success">{{ paymentAlert.message }}</p>
       <p v-if="state !== 'receipt'" class="uo-note">{{ t('unigift.ordersV3.safePayment') }}</p>
       <button v-if="state === 'refresh'" type="button" class="ug-button" :disabled="busy" @click="once(handleRefresh)">{{ t('payment.refreshStatus') }}</button>
-      <button v-if="state === 'refresh' && showResultView" type="button" class="uo-link" :disabled="busy" @click="changeMethod">{{ t('payment.changeMethod') }}</button>
+      <button v-if="state === 'refresh' && showResultView" type="button" class="uo-link" :disabled="busy" @click="handleChangePaymentMethod">{{ t('payment.changeMethod') }}</button>
       <RouterLink class="ug-button ug-button--quiet" :to="orderDestination(order.order_no, isGuest)">{{ t('guestOrders.viewDetails') }}</RouterLink>
     </section>
     <div v-else class="uo-columns uo-pay">
@@ -125,7 +114,7 @@ async function once(action: () => Promise<unknown>) {
             <p v-if="showTelegramPayHint" class="uo-note">{{ t('payment.telegramExternalHint') }}</p>
           </template>
           <p class="uo-note">{{ t('unigift.orders.keepOrder') }}</p>
-          <button type="button" class="uo-link" :disabled="busy" @click="changeMethod">{{ t('payment.changeMethod') }}</button>
+          <button type="button" class="uo-link" :disabled="busy" @click="handleChangePaymentMethod">{{ t('payment.changeMethod') }}</button>
         </section>
         <section v-else class="uo-panel uo-stack">
           <h2>{{ t('payment.channelTitle') }}</h2>
@@ -178,8 +167,8 @@ async function once(action: () => Promise<unknown>) {
         <p v-if="hasDiscountAmount(paymentResult?.online_pay_amount) && hasDiscountAmount(paymentResult?.wallet_paid_amount)" class="uo-line">{{ t('payment.onlinePayLabel') }}<strong>{{ paymentOnlinePayDisplay }}</strong></p>
         <p v-if="!showResultView && requiresOnlineChannel && selectedChannelId" class="uo-line">{{ t('payment.methodLabel') }}<strong>{{ selectedChannelName }}</strong></p>
         <p class="uo-line uo-total">{{ t('payment.payableAmountLabel') }}<strong>{{ payableAmountDisplay }}</strong></p>
-        <p v-if="paymentResult?.expires_at || order.expires_at" class="uo-note">{{ t('payment.expiresAt') }} {{ formatDate(paymentResult?.expires_at || order.expires_at) }}</p>
-        <p v-if="paymentAlert" role="status" :class="paymentAlert.level === 'error' ? 'uo-error' : 'uo-note'">{{ paymentAlert.message }}</p>
+        <p v-if="expiresAtMs" class="uo-note">{{ t('payment.expiresAt') }} {{ formatDate(new Date(expiresAtMs).toISOString()) }}</p>
+        <p v-if="paymentAlert" role="status" :class="paymentAlert.level === 'error' ? 'uo-error' : paymentAlert.level === 'warning' ? 'uo-warning' : 'uo-note'">{{ paymentAlert.message }}</p>
         <p v-if="pollingActive" class="uo-note">{{ t('payment.pollingHint') }}</p>
         <button v-if="!showResultView" type="button" class="ug-button" :disabled="!canPay" @click="canPay && once(handlePayment)">
           {{ busy ? t('payment.submitting') : t('payment.submitButton') }}
