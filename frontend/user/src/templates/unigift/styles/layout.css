@@ -58,7 +58,7 @@
 .ug-footer__base span { margin-right: auto; }
 .ug-footer a, .ug-footer button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; overflow-wrap: anywhere; }
 .ug-footer a:hover, .ug-footer button:hover { text-decoration: underline; color: var(--ug-text); text-underline-offset: 4px; }
-.ug-dialog { width: min(482px, 100% - 32px); margin: auto; border-radius: 24px; padding: 0; color: var(--ug-text); background: #fff; max-height: 82dvh; overscroll-behavior: contain; box-shadow: 0 24px 80px #13142224; }
+.ug-dialog { width: min(482px, 100% - 32px); margin: auto; border-radius: 24px; padding: 0; color: var(--ug-text); background: #fff; max-height: min(82dvh, calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 24px 80px #13142224; }
 .ug-dialog::backdrop { background: #17152047; backdrop-filter: blur(6px); }
 .ug-dialog > section { padding: 22px 26px 28px; }
 .ug-dialog__heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
@@ -95,7 +95,7 @@ html:has(.ug-dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 360px) {
   .ug-header__in { gap: 6px; }
-  .ug-tools .ug-icon { width: 38px; }
+  .ug-tools .ug-icon { width: 44px; }
   .ug-header__in:has(.ug-watchlist) .ug-logo { font-size: 16px; }
   .ug-dialog > section { padding-inline: 16px; }
 }

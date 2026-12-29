@@ -21,7 +21,7 @@
 .ug-notice h1 { font-size: 25px; font-weight: 615; }
 .ug-collections { display: flex; align-items: center; overflow-x: auto; padding-block: 16px; gap: 8px; scroll-padding-inline: 14px; scrollbar-width: none; }
 .ug-collections::-webkit-scrollbar { display: none; }
-.ug-collections a { display: flex; align-items: center; gap: 7px; padding: 0 18px; border-radius: 22px; background: white; min-height: 42px; flex: none; font-size: 14px; font-weight: 540; }
+.ug-collections a { display: flex; align-items: center; gap: 7px; padding: 0 18px; border-radius: 22px; background: white; min-height: 44px; flex: none; font-size: 14px; font-weight: 540; }
 .ug-collections a:first-child { color: white; background: var(--ug-text); }
 .ug-collections a span { max-width: min(21em, 68vw); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .ug-collections a:focus-visible { outline-offset: -3px; }

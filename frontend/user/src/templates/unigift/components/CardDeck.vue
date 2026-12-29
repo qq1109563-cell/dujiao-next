@@ -57,7 +57,7 @@ function end(e: PointerEvent) {
 </script>
 
 <template>
-  <div class="ug-deck" :class="{ 'ug-deck--back': direction < 0 }" :data-value="appleFace(current)"
+  <div class="ug-deck" role="group" tabindex="0" :aria-label="t('unigift.face')" :class="{ 'ug-deck--back': direction < 0 }" :data-value="appleFace(current)"
     @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
     <div ref="fan" class="ug-deck__fan" :class="{ 'ug-deck__fan--active': !!next }"
       @pointerdown="begin" @pointermove="move" @pointerup="end" @pointercancel="resetGesture" @lostpointercapture="resetGesture" @dragstart.prevent>

@@ -59,7 +59,7 @@
         <section class="ug-detail__selection" aria-labelledby="ug-detail-title">
           <h1 id="ug-detail-title">{{ title }}</h1>
           <button v-if="face !== null" type="button" class="ug-detail__region" :title="t('unigift.detailExtra.showRegion')"
-            aria-controls="ug-region-help" @click="revealRegion">
+            aria-controls="ug-region-help" :aria-expanded="regionOpen" @click="revealRegion">
             <Globe2 :size="17" aria-hidden="true" />{{ t('unigift.detail.region') }}<CircleHelp :size="16" aria-hidden="true" />
             <span class="sr-only">{{ t('unigift.detailExtra.showRegion') }}</span>
           </button>
@@ -157,7 +157,7 @@
         <h2>{{ t('unigift.detailExtra.guide') }}</h2>
         <div>
           <template v-if="face !== null">
-            <details id="ug-region-help" ref="regionHelp">
+            <details id="ug-region-help" ref="regionHelp" :open="regionOpen" @toggle="syncRegionOpen">
               <summary>{{ t('unigift.detail.regionHelp') }}<ChevronDown :size="19" aria-hidden="true" /></summary>
               <p>{{ t('unigift.detail.regionGuide') }}</p>
             </details>
@@ -269,6 +269,7 @@ watch(() => stock.latest, items => {
 })
 const faceChoices = ref<HTMLElement>()
 const regionHelp = ref<HTMLDetailsElement>()
+const regionOpen = ref(false)
 const shareButton = ref<HTMLButtonElement>()
 const linkField = ref<HTMLInputElement>()
 const copying = ref(false)
@@ -322,9 +323,13 @@ function closeManualLink() {
 function revealRegion() {
   const panel = regionHelp.value
   if (!panel) return
+  regionOpen.value = true
   panel.open = true
   panel.querySelector('summary')?.focus({ preventScroll: true })
   panel.scrollIntoView({ block: 'start' })
+}
+function syncRegionOpen(event: Event) {
+  regionOpen.value = (event.currentTarget as HTMLDetailsElement).open
 }
 const actions = ref<HTMLElement>()
 // An error or a long translated subtotal can wrap. Reserve the actual bar height, including the iOS safe area.

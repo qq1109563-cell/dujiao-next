@@ -49,7 +49,7 @@
 .um-orders, .um-reminders { padding-top: calc(var(--um-pad) - 8px); }
 .um-filters { margin-block: 10px 14px; }
 .um-segment { gap: 2px; padding: 3px; border-radius: 15px; background: var(--ug-bg); }
-.um-segment button { font-size: 14px; font-weight: 540; min-height: 39px; border-radius: 12px; color: var(--ug-muted); padding: 6px 20px; }
+.um-segment button { font-size: 14px; font-weight: 540; min-height: 44px; border-radius: 12px; color: var(--ug-muted); padding: 6px 20px; }
 .um-segment [aria-pressed=true] { background: #fff; box-shadow: 0 1px 6px #1d1d251a; color: var(--ug-text); font-weight: 630; }
 .um-loading { height: 132px; border-radius: 14px; }
 .um-empty { display: grid; justify-items: center; gap: 12px; color: var(--ug-muted); font-size: 15px; padding: 20px 0 8px; }
