@@ -93,7 +93,7 @@
         <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border bg-muted"></div>
       </div>
 
-      <div v-else-if="compactSummary && orderFailed" class="um-order-error" role="alert">
+      <div v-else-if="orderFailed" class="um-order-error" role="alert">
         <span>{{ t('unigift.memberV3.ordersError') }}</span>
         <button type="button" class="ug-link" @click="loadOrders(failedPage)">{{ t('errorBoundary.retry') }}</button>
       </div>
@@ -205,7 +205,7 @@
         <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border bg-muted"></div>
       </div>
 
-      <div v-else-if="compactSummary && rechargeFailed" class="um-order-error" role="alert">
+      <div v-else-if="rechargeFailed" class="um-order-error" role="alert">
         <span>{{ t('unigift.memberV3.ordersError') }}</span>
         <button type="button" class="ug-link" @click="loadRechargeOrders(failedRechargePage)">{{ t('errorBoundary.retry') }}</button>
       </div>

@@ -10,6 +10,13 @@
       <AlertDescription>{{ profileAlert.message }}</AlertDescription>
     </Alert>
 
+    <Alert v-if="!userProfileStore.profile && userProfileStore.profileError" class="mb-5" variant="destructive">
+      <AlertDescription>{{ userProfileStore.profileError }}</AlertDescription>
+      <Button type="button" variant="outline" size="sm" class="mt-3" :disabled="userProfileStore.loadingProfile" @click="retryLoadProfile">
+        {{ t('errorBoundary.retry') }}
+      </Button>
+    </Alert>
+
     <form class="space-y-6" @submit.prevent="handleSaveProfile">
       <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div class="md:col-span-2">
@@ -80,6 +87,8 @@ const profileForm = reactive({
 })
 
 const profileAlert = ref<PageAlert | null>(null)
+
+const retryLoadProfile = () => userProfileStore.loadProfile()
 
 const handleSaveProfile = async () => {
   profileAlert.value = null

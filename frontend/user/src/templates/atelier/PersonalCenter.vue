@@ -86,6 +86,9 @@
             :class="pageAlertToneClass(globalAlert.level)"
           >
             <AlertDescription>{{ globalAlert.message }}</AlertDescription>
+            <Button v-if="globalAlert.level === 'error'" variant="outline" size="sm" class="mt-3" :disabled="userProfileStore.loadingProfile" @click="retryInitialize">
+              {{ t('errorBoundary.retry') }}
+            </Button>
           </Alert>
 
           <template v-if="currentSection === 'overview'">
@@ -339,6 +342,7 @@ const {
   displayInitial, switchSection, statusLabel, statusVariant, formatMoney, formatDate,
   emailVerifiedLabel, emailVerifiedVariant, discountText, isImagePath, levelName, exclusivePriceItems,
   visibleExclusivePriceItems, hasMoreExclusivePrices, exclusivePriceExpanded, toggleExclusivePrices,
+  retryInitialize,
 } = usePersonalCenter(() => props.section)
 </script>
 

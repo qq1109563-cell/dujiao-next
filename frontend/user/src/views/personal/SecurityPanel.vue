@@ -15,6 +15,13 @@
         <AlertDescription>{{ securityAlert.message }}</AlertDescription>
       </Alert>
 
+      <Alert v-if="securityLoadError" class="mb-5" variant="destructive">
+        <AlertDescription>{{ securityLoadError }}</AlertDescription>
+        <button type="button" class="mt-3 rounded-md border px-3 py-1.5 text-sm font-semibold" :disabled="securityLoading" @click="loadSecurityData">
+          {{ t('errorBoundary.retry') }}
+        </button>
+      </Alert>
+
       <TelegramBindingSection
         :telegram-enabled="telegramEnabled"
         :telegram-bound="telegramBound"
@@ -149,6 +156,8 @@ const passwordForm = reactive({
 })
 
 const securityAlert = ref<PageAlert | null>(null)
+const securityLoadError = ref('')
+const securityLoading = ref(false)
 const oldCodeCooldown = ref(0)
 const newCodeCooldown = ref(0)
 const telegramSectionRef = ref<InstanceType<typeof TelegramBindingSection> | null>(null)
@@ -614,13 +623,23 @@ const formatDate = (raw?: string | null) => {
   return date.toLocaleString()
 }
 
-onMounted(async () => {
-  await Promise.all([
+const loadSecurityData = async () => {
+  securityLoading.value = true
+  securityLoadError.value = ''
+  const results = await Promise.all([
     appStore.loadConfig(),
     userProfileStore.loadRecentLoginLogs(10),
     userProfileStore.loadTelegramBinding(),
     userProfileStore.loadGoogleBinding(),
   ])
+  if (results.some((result) => result === false)) {
+    securityLoadError.value = userProfileStore.loginLogsError || userProfileStore.securityError || t('personalCenter.common.loadFailed')
+  }
+  securityLoading.value = false
+}
+
+onMounted(async () => {
+  await loadSecurityData()
   const win = window as Window & Record<string, any>
   win[telegramCallbackName] = handleTelegramBind
   renderTelegramWidget()

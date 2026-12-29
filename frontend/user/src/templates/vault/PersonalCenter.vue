@@ -45,6 +45,7 @@
       <section class="grid grid-cols-1 min-w-0 gap-[18px]">
         <div v-if="globalAlert" class="rounded-sm px-3.5 py-3 text-[13px] font-semibold" :class="globalAlert.level === 'error' ? 'bg-destructive/10 text-destructive' : (globalAlert.level === 'success' ? 'bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]' : 'bg-warning/10 text-warning')">
           {{ globalAlert.message }}
+          <button v-if="globalAlert.level === 'error'" type="button" class="mt-2 block underline" :disabled="userProfileStore.loadingProfile" @click="retryInitialize">{{ t('errorBoundary.retry') }}</button>
         </div>
 
         <!-- 概览 -->
@@ -251,5 +252,6 @@ const {
   displayInitial, switchSection, statusLabel, statusVariant, formatMoney, formatDate,
   emailVerifiedLabel, emailVerifiedVariant, discountText, isImagePath, levelName, exclusivePriceItems,
   visibleExclusivePriceItems, hasMoreExclusivePrices, exclusivePriceExpanded, toggleExclusivePrices,
+  retryInitialize,
 } = usePersonalCenter(() => props.section)
 </script>

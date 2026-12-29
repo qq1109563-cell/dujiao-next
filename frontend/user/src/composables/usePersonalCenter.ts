@@ -178,20 +178,26 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
 
   const initialize = async () => {
     globalAlert.value = null
-    const [profileOk] = await Promise.all([
+    const [profileOk, ordersOk] = await Promise.all([
       userProfileStore.loadProfile(),
       userProfileStore.loadRecentOrders(5),
-      // 个人中心每次进入都强制刷新，后台改了折扣率/专属价不用整页刷新才能看到
+    ])
+    // 会员等级和专属价不阻塞移动端首屏，资料与最近订单完成后再加载。
+    void Promise.all([
       userProfileStore.loadMemberLevels(true),
       userProfileStore.loadMyProductPrices(true),
     ])
-    if (!profileOk) {
+    if (!profileOk || !ordersOk) {
       globalAlert.value = {
         level: 'error',
-        message: userProfileStore.profileError || t('personalCenter.common.loadFailed'),
+        message: !profileOk
+          ? userProfileStore.profileError || t('personalCenter.common.loadFailed')
+          : userProfileStore.ordersError || t('personalCenter.common.loadFailed'),
       }
     }
   }
+
+  const retryInitialize = () => initialize()
 
   onMounted(() => {
     initialize()
@@ -220,5 +226,6 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
     hasMoreExclusivePrices,
     exclusivePriceExpanded,
     toggleExclusivePrices,
+    retryInitialize,
   }
 }

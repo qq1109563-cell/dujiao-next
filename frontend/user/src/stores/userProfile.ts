@@ -15,6 +15,7 @@ import type {
 } from '../api'
 import { useAppStore } from './app'
 import { useUserAuthStore } from './userAuth'
+import { retryAsync } from '../utils/retry'
 
 interface PersonalOrderSummary {
     id: number
@@ -59,6 +60,8 @@ export const useUserProfileStore = defineStore('user-profile', () => {
 
     const profileError = ref('')
     const securityError = ref('')
+    const ordersError = ref('')
+    const loginLogsError = ref('')
 
     const displayName = computed(() => {
         if (profile.value?.nickname && profile.value.nickname.trim() !== '') {
@@ -138,7 +141,7 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         }
         const doLoad = async () => {
             try {
-                const response = await userProfileAPI.productPrices()
+                const response = await retryAsync(() => userProfileAPI.productPrices())
                 // 等待期间账号可能已经切换，结果不再属于当前用户就丢弃。
                 const currentUserId = Number(userAuthStore.user?.id || 0)
                 if (currentUserId !== userId) return
@@ -166,7 +169,7 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         if (!force && memberLevelsInflight) return memberLevelsInflight
         const doLoad = async () => {
             try {
-                const response = await memberLevelAPI.list()
+                const response = await retryAsync(() => memberLevelAPI.list())
                 memberLevels.value = Array.isArray(response.data.data) ? response.data.data : []
             } catch {
                 memberLevels.value = []
@@ -190,7 +193,7 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         loadingProfile.value = true
         clearProfileError()
         try {
-            const response = await userProfileAPI.current()
+            const response = await retryAsync(() => userProfileAPI.current())
             const data = response.data.data
             profile.value = data
             userAuthStore.syncUserProfile(data)
@@ -268,15 +271,17 @@ export const useUserProfileStore = defineStore('user-profile', () => {
 
     const loadRecentOrders = async (limit = 5) => {
         loadingOrders.value = true
+        ordersError.value = ''
         try {
-            const response = await userOrderAPI.list({ page: 1, page_size: limit })
+            const response = await retryAsync(() => userOrderAPI.list({ page: 1, page_size: limit }))
             const data = response.data.data
             recentOrders.value = Array.isArray(data) ? (data as PersonalOrderSummary[]) : []
             ordersTotal.value = response.data.pagination?.total ?? recentOrders.value.length
             return true
-        } catch {
+        } catch (error) {
             recentOrders.value = []
             ordersTotal.value = 0
+            ordersError.value = normalizeErrorMessage(error, '')
             return false
         } finally {
             loadingOrders.value = false
@@ -286,13 +291,15 @@ export const useUserProfileStore = defineStore('user-profile', () => {
 
     const loadRecentLoginLogs = async (limit = 5) => {
         loadingLoginLogs.value = true
+        loginLogsError.value = ''
         try {
-            const response = await userProfileAPI.loginLogs({ page: 1, page_size: limit })
+            const response = await retryAsync(() => userProfileAPI.loginLogs({ page: 1, page_size: limit }))
             const data = response.data.data
             recentLoginLogs.value = Array.isArray(data) ? (data as UserLoginLogItem[]) : []
             return true
-        } catch {
+        } catch (error) {
             recentLoginLogs.value = []
+            loginLogsError.value = normalizeErrorMessage(error, '')
             return false
         } finally {
             loadingLoginLogs.value = false
@@ -447,6 +454,8 @@ export const useUserProfileStore = defineStore('user-profile', () => {
         changingPassword,
         profileError,
         securityError,
+        ordersError,
+        loginLogsError,
         displayName,
         clearProfileError,
         clearSecurityError,
