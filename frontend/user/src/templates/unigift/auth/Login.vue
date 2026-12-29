@@ -27,7 +27,15 @@ void imageCaptchaRef
 void turnstileRef
 void telegramWidgetRef
 const verification = ref<HTMLInputElement>()
-watch([step, totpMode], () => verification.value?.focus(), { flush: 'post' })
+const emailField = ref<HTMLInputElement>()
+// A redirected sign-in can mount directly on the two-factor step.
+watch(verification, field => field?.focus(), { flush: 'post' })
+watch(step, (_, previous) => {
+  if (previous === 'totp') emailField.value?.focus()
+}, { flush: 'post' })
+watch(error, message => {
+  if (message) verification.value?.focus()
+}, { flush: 'post' })
 watch(email, value => { if (formValidation.hasError('email')) formValidation.validateField('email', value) })
 watch(password, value => { if (formValidation.hasError('password')) formValidation.validateField('password', value) })
 </script>
@@ -40,12 +48,16 @@ watch(password, value => { if (formValidation.hasError('password')) formValidati
       <div class="ug-access__field">
         <label for="ug-access-verify">{{ t(totpMode === 'code' ? 'auth.login.totp.codeLabel' : 'auth.login.totp.recoveryLabel') }}</label>
         <input v-if="totpMode === 'code'" id="ug-access-verify" ref="verification" v-model="totpCode" required
-          type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" :placeholder="t('auth.login.totp.codePlaceholder')" />
+          type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
+          :aria-invalid="!!error" :aria-describedby="error ? 'ug-access-verify-error' : undefined"
+          :placeholder="t('auth.login.totp.codePlaceholder')" />
         <input v-else id="ug-access-verify" ref="verification" v-model="recoveryCode" required
-          type="text" autocapitalize="off" autocorrect="off" :spellcheck="false" autocomplete="off" :placeholder="t('auth.login.totp.recoveryPlaceholder')" />
+          type="text" autocapitalize="off" autocorrect="off" :spellcheck="false" autocomplete="off"
+          :aria-invalid="!!error" :aria-describedby="error ? 'ug-access-verify-error' : undefined"
+          :placeholder="t('auth.login.totp.recoveryPlaceholder')" />
         <p class="ug-access__hint" role="timer">{{ t('auth.login.totp.countdown', { seconds: challengeRemainingSeconds }) }}</p>
       </div>
-      <p v-if="error" role="alert" class="ug-access__error">{{ error }}</p>
+      <p v-if="error" id="ug-access-verify-error" role="alert" class="ug-access__error">{{ error }}</p>
       <button type="submit" class="ug-button" :disabled="userAuthStore.loading">
         {{ t(userAuthStore.loading ? 'auth.login.totp.verifying' : 'auth.login.totp.submit') }}
       </button>
@@ -59,7 +71,7 @@ watch(password, value => { if (formValidation.hasError('password')) formValidati
     <form v-else class="ug-access__form" :aria-busy="userAuthStore.loading" @submit.prevent="handleLogin">
       <div class="ug-access__field">
         <label for="ug-access-email">{{ t('auth.login.emailLabel') }}</label>
-        <input id="ug-access-email" v-model.trim="email" name="email" type="email" required autocomplete="username" inputmode="email"
+        <input id="ug-access-email" ref="emailField" v-model.trim="email" name="email" type="email" required autocomplete="username" inputmode="email"
           autocapitalize="off" autocorrect="off" :spellcheck="false" :placeholder="t('auth.login.emailPlaceholder')"
           :aria-invalid="formValidation.hasError('email')" :aria-describedby="formValidation.hasError('email') ? 'ug-access-email-error' : undefined"
           @blur="formValidation.touchField('email', email)" />

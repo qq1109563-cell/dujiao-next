@@ -1324,6 +1324,8 @@
       "captchaRefresh": "Refresh",
       "captchaRefreshing": "Refreshing...",
       "captchaCodePlaceholder": "Enter the image captcha",
+      "captchaImageAlt": "Image CAPTCHA",
+      "captchaCodeLabel": "Image CAPTCHA input",
       "showPassword": "Show password",
       "hidePassword": "Hide password"
     },
@@ -1410,6 +1412,10 @@
       "noAllowedEmailDomainsHint": "No email domains are currently allowed. Please contact the administrator.",
       "errors": {
         "emailRequired": "Please enter email first",
+        "emailInvalid": "Enter a valid email address",
+        "codeRequired": "Enter the email verification code",
+        "passwordRequired": "Enter a new password",
+        "passwordTooShort": "Password must be at least {min} characters",
         "sendCodeFailed": "Failed to send code",
         "registerFailed": "Registration failed, please check input",
         "agreementRequired": "Please read and agree to the Privacy Policy and Terms of Service first",
@@ -1435,6 +1441,10 @@
       "backLogin": "Back to login",
       "errors": {
         "emailRequired": "Please enter email first",
+        "emailInvalid": "Enter a valid email address",
+        "codeRequired": "Enter the email verification code",
+        "passwordRequired": "Enter a new password",
+        "passwordTooShort": "Password must be at least {min} characters",
         "sendCodeFailed": "Failed to send code",
         "resetFailed": "Reset failed, please check input"
       }

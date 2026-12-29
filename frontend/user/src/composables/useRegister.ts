@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useI18n } from 'vue-i18n'
@@ -214,7 +214,10 @@ export function useRegister() {
     error.value = ''
     const currentEmail = registrationEmail.value
     if (!formValidation.validateAll({ email: currentEmail, password: password.value })) return
-    if (emailVerificationEnabled.value && !code.value) return
+    if (emailVerificationEnabled.value && !code.value.trim()) {
+      error.value = t('auth.register.errors.codeRequired')
+      return
+    }
     if (inviteCodeMissing()) return
     if (!agreed.value) {
       error.value = t('auth.register.errors.agreementRequired')
@@ -224,7 +227,7 @@ export function useRegister() {
       await userAuthStore.register({
         email: currentEmail,
         password: password.value,
-        code: emailVerificationEnabled.value ? code.value : '',
+        code: emailVerificationEnabled.value ? code.value.trim() : '',
         agreement_accepted: agreed.value,
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
       })
@@ -239,6 +242,13 @@ export function useRegister() {
 
   onMounted(async () => {
     await appStore.loadConfig(true)
+  })
+
+  onUnmounted(() => {
+    if (timer) {
+      clearInterval(timer)
+      timer = undefined
+    }
   })
 
   return {

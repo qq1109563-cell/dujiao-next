@@ -1270,6 +1270,8 @@
       "captchaRefresh": "换一张",
       "captchaRefreshing": "刷新中...",
       "captchaCodePlaceholder": "请输入图片验证码",
+      "captchaImageAlt": "图片验证码",
+      "captchaCodeLabel": "图片验证码输入",
       "showPassword": "显示密码",
       "hidePassword": "隐藏密码"
     },
@@ -1356,6 +1358,10 @@
       "noAllowedEmailDomainsHint": "当前未配置允许注册的邮箱后缀，请联系管理员",
       "errors": {
         "emailRequired": "请先输入邮箱",
+        "emailInvalid": "请输入有效的邮箱",
+        "codeRequired": "请输入邮箱验证码",
+        "passwordRequired": "请输入新密码",
+        "passwordTooShort": "密码至少需要 {min} 位",
         "sendCodeFailed": "验证码发送失败",
         "registerFailed": "注册失败，请检查输入",
         "agreementRequired": "请先阅读并同意隐私政策和服务条款",
@@ -1381,6 +1387,10 @@
       "backLogin": "返回登录",
       "errors": {
         "emailRequired": "请先输入邮箱",
+        "emailInvalid": "请输入有效的邮箱",
+        "codeRequired": "请输入邮箱验证码",
+        "passwordRequired": "请输入新密码",
+        "passwordTooShort": "密码至少需要 {min} 位",
         "sendCodeFailed": "验证码发送失败",
         "resetFailed": "重置失败，请检查输入"
       }

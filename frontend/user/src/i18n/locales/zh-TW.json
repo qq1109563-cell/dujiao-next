@@ -1324,6 +1324,8 @@
       "captchaRefresh": "換一張",
       "captchaRefreshing": "刷新中...",
       "captchaCodePlaceholder": "請輸入圖片驗證碼",
+      "captchaImageAlt": "圖片驗證碼",
+      "captchaCodeLabel": "圖片驗證碼輸入",
       "showPassword": "顯示密碼",
       "hidePassword": "隱藏密碼"
     },
@@ -1410,6 +1412,10 @@
       "noAllowedEmailDomainsHint": "目前未設定允許註冊的信箱後綴，請聯絡管理員",
       "errors": {
         "emailRequired": "請先輸入信箱",
+        "emailInvalid": "請輸入有效的信箱",
+        "codeRequired": "請輸入信箱驗證碼",
+        "passwordRequired": "請輸入新密碼",
+        "passwordTooShort": "密碼至少需要 {min} 位",
         "sendCodeFailed": "驗證碼發送失敗",
         "registerFailed": "註冊失敗，請檢查輸入",
         "agreementRequired": "請先閱讀並同意隱私政策與服務條款",
@@ -1435,6 +1441,10 @@
       "backLogin": "返回登入",
       "errors": {
         "emailRequired": "請先輸入信箱",
+        "emailInvalid": "請輸入有效的信箱",
+        "codeRequired": "請輸入信箱驗證碼",
+        "passwordRequired": "請輸入新密碼",
+        "passwordTooShort": "密碼至少需要 {min} 位",
         "sendCodeFailed": "驗證碼發送失敗",
         "resetFailed": "重設失敗，請檢查輸入"
       }

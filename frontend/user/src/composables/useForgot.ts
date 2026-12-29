@@ -1,4 +1,4 @@
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useI18n } from 'vue-i18n'
@@ -77,8 +77,13 @@ export function useForgot() {
 
   const performSendCode = async () => {
     error.value = ''
-    if (!email.value) {
+    const normalizedEmail = email.value.trim()
+    if (!normalizedEmail) {
       error.value = t('auth.forgot.errors.emailRequired')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      error.value = t('auth.forgot.errors.emailInvalid')
       return
     }
     if (countdown.value > 0) return
@@ -99,7 +104,7 @@ export function useForgot() {
     sending.value = true
     try {
       await userAuthStore.sendVerifyCode({
-        email: email.value,
+        email: normalizedEmail,
         purpose: 'reset',
         captcha_payload: getCaptchaPayload(),
       })
@@ -120,12 +125,34 @@ export function useForgot() {
 
   const performReset = async () => {
     error.value = ''
-    if (!email.value || !code.value || !newPassword.value) return
+    const normalizedEmail = email.value.trim()
+    const normalizedCode = code.value.trim()
+    const normalizedPassword = newPassword.value
+    if (!normalizedEmail) {
+      error.value = t('auth.forgot.errors.emailRequired')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      error.value = t('auth.forgot.errors.emailInvalid')
+      return
+    }
+    if (!normalizedCode) {
+      error.value = t('auth.forgot.errors.codeRequired')
+      return
+    }
+    if (!normalizedPassword) {
+      error.value = t('auth.forgot.errors.passwordRequired')
+      return
+    }
+    if (normalizedPassword.length < 6) {
+      error.value = t('auth.forgot.errors.passwordTooShort', { min: 6 })
+      return
+    }
     try {
       await userAuthStore.forgotPassword({
-        email: email.value,
-        code: code.value,
-        new_password: newPassword.value
+        email: normalizedEmail,
+        code: normalizedCode,
+        new_password: normalizedPassword
       })
       router.push('/auth/login')
     } catch (err: any) {
@@ -138,6 +165,13 @@ export function useForgot() {
 
   onMounted(async () => {
     await appStore.loadConfig(true)
+  })
+
+  onUnmounted(() => {
+    if (timer) {
+      clearInterval(timer)
+      timer = undefined
+    }
   })
 
   return {

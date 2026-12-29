@@ -77,7 +77,7 @@ defineExpose({
       <img
         v-if="imageBase64"
         :src="imageBase64"
-        alt="captcha"
+        :alt="t('auth.common.captchaImageAlt')"
         class="h-10 rounded-md border bg-muted dark:border-white/10 dark:bg-white/5"
       />
       <button
@@ -94,6 +94,7 @@ defineExpose({
       type="text"
       class="h-10 w-full rounded-xl border bg-background px-3 text-sm text-foreground dark:border-white/10 dark:bg-black/20"
       :placeholder="t('auth.common.captchaCodePlaceholder')"
+      :aria-label="t('auth.common.captchaCodeLabel')"
       :disabled="disabled"
       autocomplete="off"
     />

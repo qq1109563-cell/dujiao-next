@@ -24,7 +24,7 @@ import {
 import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import { useFormValidation } from './useFormValidation'
-import { normalizeInternalRedirect } from '../utils/navigation.ts'
+import { normalizeAuthReturnPath } from '../utils/authRedirect'
 
 /**
  * 用户登录页共享逻辑（classic + vault 双模板共用）。
@@ -146,7 +146,7 @@ export function useLogin() {
   }
 
   const redirectAfterLogin = () => {
-    const redirect = normalizeInternalRedirect(route.query.redirect)
+    const redirect = normalizeAuthReturnPath(route.query.redirect)
     return router.push(redirect)
   }
 
@@ -157,7 +157,8 @@ export function useLogin() {
 
   const performLogin = async () => {
     error.value = ''
-    if (!formValidation.validateAll({ email: email.value, password: password.value })) return
+    const normalizedEmail = email.value.trim()
+    if (!formValidation.validateAll({ email: normalizedEmail, password: password.value })) return
 
     if (loginCaptchaEnabled.value && captchaProvider.value === 'image') {
       if (!captchaPayload.value.captcha_id || !captchaPayload.value.captcha_code) {
@@ -175,7 +176,7 @@ export function useLogin() {
 
     try {
       const result = await userAuthStore.login({
-        email: email.value,
+        email: normalizedEmail,
         password: password.value,
         remember_me: rememberMe.value,
         captcha_payload: getCaptchaPayload(),
@@ -270,6 +271,14 @@ export function useLogin() {
   }
 
   const handleVerify2FA = debounceAsync(performVerify2FA, 200)
+
+  watch(totpMode, (mode, previousMode) => {
+    if (!previousMode || mode === previousMode) return
+    handleVerify2FA.cancel()
+    error.value = ''
+    if (mode === 'code') recoveryCode.value = ''
+    else totpCode.value = ''
+  })
 
   const buildTelegramPayload = (raw: any): TelegramAuthPayload | null => {
     const id = Number(raw?.id)
@@ -388,9 +397,9 @@ export function useLogin() {
     error.value = ''
     try {
       sessionStorage.removeItem('tg_oidc_intent')
-      const redirect = normalizeInternalRedirect(route.query.redirect, '')
+      const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
       if (redirect) {
-        sessionStorage.setItem('tg_oidc_redirect', redirect)
+        sessionStorage.setItem('tg_oidc_redirect', normalizeAuthReturnPath(redirect, ''))
       } else {
         sessionStorage.removeItem('tg_oidc_redirect')
       }
@@ -469,6 +478,8 @@ export function useLogin() {
   })
 
   onUnmounted(() => {
+    handleLogin.cancel()
+    handleVerify2FA.cancel()
     const win = window as Window & Record<string, any>
     delete win[telegramCallbackName]
     clearTelegramWidget()
