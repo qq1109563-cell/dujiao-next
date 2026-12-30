@@ -9,9 +9,9 @@ const large = { slug: 'apple-gift-card-us-1000', price_amount: '7400.00' }
 const placeholder = { slug: 'apple-gift-card-us-200', price_amount: '200' }
 
 test('catalog sorts only denomination slots without mutating server order or dropping unrelated items', () => {
-  const input = [mail, large, { slug: 'apple-gift-card-us-10', price_amount: '73' }, tool, placeholder, small]
+  const input = [mail, large, { slug: 'apple-gift-card-us-25', price_amount: '180' }, tool, placeholder, small]
   assert.deepEqual(catalogPage(input, 'CNY', false), [mail, small, tool, placeholder, large])
-  assert.deepEqual(input, [mail, large, { slug: 'apple-gift-card-us-10', price_amount: '73' }, tool, placeholder, small])
+  assert.deepEqual(input, [mail, large, { slug: 'apple-gift-card-us-25', price_amount: '180' }, tool, placeholder, small])
   assert.deepEqual(catalogPage([tool, mail], 'CNY', false), [tool, mail])
 })
 

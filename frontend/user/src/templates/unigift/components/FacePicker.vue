@@ -49,7 +49,7 @@ function focusChoice(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div ref="group" role="group" :aria-label="t('unigift.detail.faceLabel')" class="ug-faces">
+  <div ref="group" role="group" :aria-label="t('unigift.detail.faceLabel')" class="ug-faces" :class="{ 'ug-faces--grid': products.length > 5 }">
     <button v-for="(item, i) in products" :key="item.slug" type="button" :aria-pressed="item.slug === selected"
       :class="{ 'ug-faces__unavailable': (props.emphasizeAvailability || mixed) && states[i] !== 'ready' }"
       :title="t(stateLabel[states[i]!])"
@@ -64,6 +64,7 @@ function focusChoice(event: KeyboardEvent, index: number) {
 
 <style scoped>
 .ug-faces { display: flex; flex-wrap: wrap; gap: clamp(6px, .8vw, 10px); font-variant-numeric: tabular-nums; }
+.ug-faces--grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ug-face-chip { position: absolute; left: 0; right: 0; bottom: 5px; height: 3px; z-index: -1; transform-origin: left center; pointer-events: none; }
 .ug-face-chip::before { content: ''; display: block; width: 16px; height: 100%; margin: auto; border-radius: 4px; background: #b79aff; }
 .ug-face-ready { position: absolute; width: 6px; height: 6px; top: 5px; right: 5px; border-radius: 50%; background: var(--ui-success); }

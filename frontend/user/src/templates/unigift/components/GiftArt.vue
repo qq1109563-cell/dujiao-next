@@ -8,7 +8,16 @@ const props = defineProps<{ product: Product; face?: number | null; stacked?: bo
 const face = computed(() => props.face ?? appleFace(props.product))
 // Apple Gift Card e-mail designs, from https://www.apple.com/shop/buy-giftcard/giftcard
 // The catalog image still takes precedence if the merchant replaces the shared original.
-const designs: Record<number, string> = { 50: 'geode', 100: 'melted', 200: 'fogcamo', 500: 'convo', 1000: 'lofi' }
+const designs: Record<number, string> = {
+  5: 'convo',
+  10: 'lofi',
+  20: 'melted',
+  50: 'geode',
+  100: 'melted',
+  200: 'fogcamo',
+  500: 'convo',
+  1000: 'lofi',
+}
 const assets = import.meta.glob<string>('../art/**/*.webp', { eager: true, query: '?url', import: 'default' })
 const sizes = computed(() => props.expanded ? '600px' : props.compact ? '(max-width: 640px) 14vw, 88px'
   : props.stacked ? '(max-width: 480px) 25vw, (max-width: 760px) 114px, min(12vw, 150px)'
@@ -61,6 +70,9 @@ const artKey = computed(() => `${props.product.slug}:${source.value}:${face.valu
   background: linear-gradient(152deg, #fafafa 10%, var(--art-tone));
   container-type: inline-size;
 }
+.ug-art[data-face="5"] { --art-tone: #e5f5ee; }
+.ug-art[data-face="10"] { --art-tone: #ffeedc; }
+.ug-art[data-face="20"] { --art-tone: #e6ecfc; }
 .ug-art[data-face="100"] { --art-tone: #fce7e9; }
 .ug-art[data-face="200"] { --art-tone: #dfeef9; }
 .ug-art[data-face="500"] { --art-tone: #e5f2ec; }

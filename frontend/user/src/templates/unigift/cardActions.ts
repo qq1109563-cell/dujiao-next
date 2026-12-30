@@ -1,4 +1,4 @@
-import { appleFace, offerState, type Product } from './catalog.ts'
+import { APPLE_FACES, appleFace, offerState, type Product } from './catalog.ts'
 import { resolveDirectBuy } from '../../utils/directBuy.ts'
 
 type QuickContext = { currency: string; authenticated: boolean; walletOnly: boolean; miniApp: boolean }
@@ -19,7 +19,7 @@ export function shareArt(brand: string | undefined, slug: string, original: stri
   if (brand !== 'MXS Store') return original
   if (!slug && (!original || original === '/uploads/store/unigift-192.png')) return '/mxs/store.png'
   const face = appleFace({ slug })
-  if (face && [50, 100, 200, 500, 1000].includes(face) && (!original || original === '/uploads/store/apple-gift-card.png')) {
+  if (face && (APPLE_FACES as readonly number[]).includes(face) && (!original || original === '/uploads/store/apple-gift-card.png')) {
     return '/mxs/us-' + face + '.png'
   }
   return original

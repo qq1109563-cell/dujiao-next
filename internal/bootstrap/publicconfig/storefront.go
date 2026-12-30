@@ -70,7 +70,7 @@ func readPageMetadata(config map[string]any, slug, locale string, lookup func(st
 	if site == "MXS Store" && (len(product.Images) == 0 || product.Images[0] == "" || product.Images[0] == "/uploads/store/apple-gift-card.png") {
 		if amount, ok := strings.CutPrefix(slug, "apple-gift-card-us-"); ok {
 			switch amount {
-			case "50", "100", "200", "500", "1000":
+			case "5", "10", "20", "50", "100", "200", "500", "1000":
 				meta.Image = "/mxs/us-" + amount + ".png"
 			}
 		}

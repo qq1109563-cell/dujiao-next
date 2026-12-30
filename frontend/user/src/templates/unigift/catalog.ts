@@ -7,7 +7,7 @@ type Offer = { slug?: string; price_amount?: string | number }
 
 // The storefront intentionally carries one fixed Apple US denomination set.
 // A missing listing stays missing. We never synthesize a product to fill a gap.
-export const APPLE_FACES = [50, 100, 200, 500, 1000] as const
+export const APPLE_FACES = [5, 10, 20, 50, 100, 200, 500, 1000] as const
 const APPLE_FACE_SET = new Set<number>(APPLE_FACES)
 
 export function isAppleGiftCardSlug(slug: unknown): boolean {

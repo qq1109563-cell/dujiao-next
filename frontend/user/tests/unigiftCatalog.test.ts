@@ -5,9 +5,9 @@ import { appleFace, sortFamily, hidePrice, formatSale, supportLink, safeLink, ch
 const apple = (value: number, stock = false) => ({ slug: 'apple-gift-card-us-' + value, price_amount: String(value * 7), is_sold_out: !stock })
 
 test('only US Apple product slugs form a family, ordered by numeric value', () => {
-  const family = sortFamily([apple(1000), apple(50), apple(10), apple(5000), {slug:'other'}, apple(100), apple(50)])
-  assert.deepEqual(family.map(appleFace), [50, 100, 1000])
-  for (const slug of ['apple-gift-card-uk-50', 'apple-gift-card-us-50-code', 'apple-gift-card-us-050', 'apple-gift-card-us-0', 'apple-gift-card-us-10', 'apple-gift-card-us-5000']) {
+  const family = sortFamily([apple(1000), apple(50), apple(10), apple(5), apple(20), apple(25), apple(5000), {slug:'other'}, apple(100), apple(50)])
+  assert.deepEqual(family.map(appleFace), [5, 10, 20, 50, 100, 1000])
+  for (const slug of ['apple-gift-card-uk-50', 'apple-gift-card-us-50-code', 'apple-gift-card-us-050', 'apple-gift-card-us-0', 'apple-gift-card-us-25', 'apple-gift-card-us-5000']) {
     assert.equal(appleFace({slug}), null)
   }
   assert.equal(appleFace(null), null)
@@ -23,7 +23,7 @@ test('choose an eligible card, keep user choice, and never invent products', () 
 })
 
 test('protect unpriced US cards without treating a USD face value as the CNY price of other items', () => {
-  for (const n of [50,100,200,500,1000]) {
+  for (const n of [5, 10, 20, 50, 100, 200, 500, 1000]) {
     for (const invalid of [n, n + '.00', 0, '', -1, undefined, 'NaN']) {
       assert.equal(hidePrice({ ...apple(n), price_amount: invalid }, 'CNY'), true)
     }

@@ -20,11 +20,11 @@ test('one-card shortcut never chooses a variant for the buyer or skips a require
 })
 test('sharing uses only existing covers and honors shop and product overrides', () => {
   const original = '/uploads/store/apple-gift-card.png'
-  for (const n of [50,100,200,500,1000]) {
+  for (const n of [5, 10, 20, 50, 100, 200, 500, 1000]) {
     assert.equal(shareArt('MXS Store', 'apple-gift-card-us-' + n, original), '/mxs/us-' + n + '.png')
   }
   assert.equal(shareArt('MXS Store', product.slug, '/custom.png'), '/custom.png')
   assert.equal(shareArt('Another store', product.slug, original), original)
-  assert.equal(shareArt('MXS Store', 'apple-gift-card-us-10', original), original)
+  assert.equal(shareArt('MXS Store', 'apple-gift-card-us-25', original), original)
   assert.equal(shareArt('MXS Store', '', '/uploads/store/unigift-192.png'), '/mxs/store.png')
 })

@@ -74,14 +74,14 @@ test('whole dollar searches support localized and pasted amounts without rewriti
   }
 })
 
-test('search distinguishes $50 from $500 and $100 from $1000 without hiding partial or paged results', () => {
-  const values = [50, 100, 200, 500, 1000].map(n => ({ slug: 'apple-gift-card-us-' + n }))
+test('search distinguishes $5/$50/$500, $10/$100/$1000 and $20/$200 without hiding partial or paged results', () => {
+  const values = [5, 10, 20, 50, 100, 200, 500, 1000].map(n => ({ slug: 'apple-gift-card-us-' + n }))
   for (const product of values) {
     const query = product.slug.split('-').pop()!
-    assert.deepEqual(matchingFaces(values, 'US$' + query, 5), [product])
+    assert.deepEqual(matchingFaces(values, 'US$' + query, values.length), [product])
   }
   const others = { slug: 'other' }
-  assert.deepEqual(matchingFaces([...values, others], '50 美元', 6), [values[0], others])
-  for (const value of ['5', '10', 'Apple', '', '50.50', 'text 50']) assert.equal(matchingFaces(values, value, 5), values)
-  assert.equal(matchingFaces(values, '100', 6), values)
+  assert.deepEqual(matchingFaces([...values, others], '50 美元', values.length + 1), [values[3], others])
+  for (const value of ['15', '25', 'Apple', '', '50.50', 'text 50']) assert.equal(matchingFaces(values, value, values.length), values)
+  assert.equal(matchingFaces(values, '100', values.length + 1), values)
 })

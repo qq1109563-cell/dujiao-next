@@ -87,6 +87,9 @@ function keyStep(event: KeyboardEvent, delta: -1 | 1) {
 
 <style scoped>
 .ug-deck { width: 100%; min-width: 0; position: relative; isolation: isolate; --tone: #efeafa; }
+.ug-deck[data-value="5"] { --tone: #e2f5ec; }
+.ug-deck[data-value="10"] { --tone: #ffeedb; }
+.ug-deck[data-value="20"] { --tone: #e5ecfc; }
 .ug-deck[data-value="100"] { --tone: #ffe9ec; }
 .ug-deck[data-value="200"] { --tone: #dfedf9; }
 .ug-deck[data-value="500"] { --tone: #ddf4ed; }

@@ -56,12 +56,12 @@ func TestMXSPreviewUsesPublishedCardAndPreservesMerchantOverrides(t *testing.T) 
 	card := &productdomain.Product{IsActive: true}
 	card.Images = append(card.Images, "/uploads/store/apple-gift-card.png")
 	lookup := func(string) (*productdomain.Product, error) { return card, nil }
-	for _, value := range []string{"50", "100", "200", "500", "1000"} {
+	for _, value := range []string{"5", "10", "20", "50", "100", "200", "500", "1000"} {
 		if got := readPageMetadata(config, "apple-gift-card-us-"+value, constants.LocaleEnUS, lookup); got.Image != "/mxs/us-"+value+".png" {
 			t.Fatal(got.Image)
 		}
 	}
-	for _, slug := range []string{"apple-gift-card-us-10", "apple-gift-card-gb-50", "other"} {
+	for _, slug := range []string{"apple-gift-card-us-25", "apple-gift-card-gb-50", "other"} {
 		if got := readPageMetadata(config, slug, constants.LocaleEnUS, lookup); got.Image != card.Images[0] {
 			t.Fatal(got.Image)
 		}

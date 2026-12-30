@@ -31,11 +31,13 @@ test('stock updates keep the selected page, unrelated items and newer listing ID
   assert.equal(pending.price_amount, 200)
 })
 
-test('watch list rejects a slug outside the five fixed Apple faces', () => {
+test('watch list rejects a slug outside the eight fixed Apple faces', () => {
   assert.deepEqual(readWatches(JSON.stringify([
+    'apple-gift-card-us-5', 'apple-gift-card-us-10', 'apple-gift-card-us-20',
     'apple-gift-card-us-50', 'apple-gift-card-us-100', 'apple-gift-card-us-200',
     'apple-gift-card-us-500', 'apple-gift-card-us-1000', 'apple-gift-card-us-25',
   ])), [
+    'apple-gift-card-us-5', 'apple-gift-card-us-10', 'apple-gift-card-us-20',
     'apple-gift-card-us-50', 'apple-gift-card-us-100', 'apple-gift-card-us-200',
     'apple-gift-card-us-500', 'apple-gift-card-us-1000',
   ])
