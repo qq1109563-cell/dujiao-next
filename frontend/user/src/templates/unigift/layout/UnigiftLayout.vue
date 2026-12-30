@@ -32,7 +32,7 @@ const languages = ['zh-CN', 'zh-TW', 'en-US']
 const selectLanguage = (code: string) => { app.setLocale(code); closeMenu() }
 const orderPath = computed(() => auth.isAuthenticated ? '/me/orders' : '/guest/orders')
 const profilePath = computed(() => auth.isAuthenticated ? '/me' : '/auth/login')
-const hideDock = computed(() => !route.name || route.path.startsWith('/auth/') || ['product-detail','cart','checkout','payment'].includes(String(route.name)))
+const hideDock = computed(() => !route.name || route.path.startsWith('/auth/') || ['product-detail','cart','checkout','payment','order-detail','guest-order-detail','recharge-order-detail'].includes(String(route.name)))
 const logoError = ref(false)
 const panel = ref<HTMLDialogElement>()
 const scrolled = ref(false)

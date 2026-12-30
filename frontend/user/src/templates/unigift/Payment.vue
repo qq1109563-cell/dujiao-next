@@ -31,6 +31,16 @@ const {
   handlePayment, handleGuestAuthSubmit, handleRefresh,
 } = usePayment()
 const state = computed(() => paymentState(order.value?.status, orderExpired.value, countdownExpired.value))
+const countdownUrgent = computed(() => {
+  if (!showCountdown.value) return false
+  const parts = String(countdownText.value ?? '').trim().split(':').map(Number)
+  if (parts.length < 2 || parts.length > 3 || parts.some((part) => !Number.isFinite(part) || part < 0)) return false
+  const [first = 0, second = 0, third = 0] = parts
+  const totalSeconds = parts.length === 2
+    ? first * 60 + second
+    : first * 3600 + second * 60 + third
+  return totalSeconds > 0 && totalSeconds <= 120
+})
 const missingReference = computed(() => !Object.entries(route.query).some(([key, value]) =>
   /^(?:amp;)*(?:order_no|out_trade_no|recharge_no)$/i.test(key) && String(value ?? '').trim()))
 const waiting = ref(false)
@@ -89,7 +99,7 @@ async function once(action: () => Promise<unknown>) {
           <span class="uo-note">{{ t('payment.payableAmountLabel') }}</span>
           <strong>{{ payableAmountDisplay }}</strong>
         </span>
-        <span v-if="showCountdown" class="uo-countdown" role="timer" :aria-label="t('payment.countdownLabel')">
+        <span v-if="showCountdown" class="uo-countdown" :class="{ 'uo-countdown--urgent': countdownUrgent }" role="timer" :aria-label="t('payment.countdownLabel')">
           <Clock3 :size="16" aria-hidden="true" />{{ countdownText }}
         </span>
       </div>
@@ -100,7 +110,7 @@ async function once(action: () => Promise<unknown>) {
             <span class="uo-note">{{ resultChannelName }}</span>
           </div>
           <p class="uo-note">{{ paymentGuideTip }}</p>
-          <p v-if="pollingActive" class="uo-note" role="status" aria-live="polite">{{ t('payment.pollingHint') }}</p>
+          <p v-if="pollingActive" class="uo-note uo-polling" role="status" aria-live="polite"><span class="uo-polling__dot" aria-hidden="true" />{{ t('payment.pollingHint') }}</p>
           <OrderPaymentCode :key="paymentResult?.payment_id || paymentResult?.id" :show-qr="showQRCode" :qr-image="qrImageUrl"
             :fallback="qrUsingPayLinkFallback" :details="cryptoPaymentDetails" :wallet="cryptoWalletAddress"
             :copied="walletAddressCopied" @copy="handleCopyWalletAddress" />
@@ -152,7 +162,7 @@ async function once(action: () => Promise<unknown>) {
       <aside class="uo-panel uo-stack uo-summary uo-pay-summary">
         <div class="uo-line">
           <h2>{{ t('payment.orderInfo') }}</h2>
-          <span v-if="showCountdown" class="uo-countdown" role="timer" :aria-label="t('payment.countdownLabel')">
+          <span v-if="showCountdown" class="uo-countdown" :class="{ 'uo-countdown--urgent': countdownUrgent }" role="timer" :aria-label="t('payment.countdownLabel')">
             <Clock3 :size="16" aria-hidden="true" />{{ countdownText }}
           </span>
         </div>
@@ -170,7 +180,7 @@ async function once(action: () => Promise<unknown>) {
         <p class="uo-line uo-total">{{ t('payment.payableAmountLabel') }}<strong>{{ payableAmountDisplay }}</strong></p>
         <p v-if="expiresAtMs" class="uo-note">{{ t('payment.expiresAt') }} {{ formatDate(new Date(expiresAtMs).toISOString()) }}</p>
         <p v-if="paymentAlert" :role="paymentAlert.level === 'error' ? 'alert' : 'status'" aria-live="polite" :class="paymentAlert.level === 'error' ? 'uo-error' : paymentAlert.level === 'warning' ? 'uo-warning' : 'uo-note'">{{ paymentAlert.message }}</p>
-        <p v-if="pollingActive" class="uo-note">{{ t('payment.pollingHint') }}</p>
+        <p v-if="!showResultView && pollingActive" class="uo-note">{{ t('payment.pollingHint') }}</p>
         <button v-if="!showResultView" type="button" class="ug-button" :disabled="!canPay" @click="canPay && once(handlePayment)">
           {{ busy ? t('payment.submitting') : t('payment.submitButton') }}
         </button>

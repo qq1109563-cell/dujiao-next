@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
     </div>
     <div v-else-if="value" :id="contentId" class="uo-code">
       <code v-if="visible" translate="no" dir="ltr">{{ value }}</code>
-      <span v-else class="uo-actions"><LockKeyhole aria-hidden="true" :size="17" />{{ t('unigift.orders.safe') }}</span>
+      <span v-else class="uo-actions uo-code-hint"><LockKeyhole aria-hidden="true" :size="17" />{{ t('unigift.orders.safe') }}</span>
     </div>
     <template v-if="truncated">
       <p class="uo-note">{{ t('orderDetail.fulfillmentTotalLines', { count: fulfillment.payload_line_count }) }}</p>
@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
     <template v-if="cards.length">
       <p class="uo-note">{{ t('unigift.ordersV3.batchHint') }}</p>
       <ol :id="contentId" class="uo-batch">
-        <li v-for="n in cards.length" :key="n" :class="{ 'uo-batch-done': marked.has(n - 1) }">
+        <li v-for="n in cards.length" :key="n" class="uo-batch-item" :class="{ 'uo-batch-done': marked.has(n - 1) }">
           <span class="uo-batch-label">
             <LockKeyhole v-if="!visible" aria-hidden="true" :size="15" />
             {{ t('unigift.ordersV3.card', { n }) }}

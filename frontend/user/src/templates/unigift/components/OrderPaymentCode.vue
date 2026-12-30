@@ -26,8 +26,10 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 <template>
   <div v-if="showQr" class="uo-qr" role="group" :aria-label="t('payment.qrCodeLabel')">
     <p v-if="failed" role="alert" class="uo-warning">{{ t('unigift.orders.qrError') }}</p>
-    <img v-else-if="qrImage" :src="qrImage" :alt="t('payment.qrCodeLabel')" width="220" height="220" @error="failed = true" @load="failed = false" />
-    <div v-else class="theme-skeleton uo-qr-placeholder" role="status" :aria-label="t('common.loading')"><span class="sr-only">{{ t('common.loading') }}</span></div>
+    <div v-if="!failed" class="uo-qr-frame">
+      <img v-if="qrImage" :src="qrImage" :alt="t('payment.qrCodeLabel')" width="220" height="220" @error="failed = true" @load="failed = false" />
+      <div v-else class="theme-skeleton uo-qr-placeholder" role="status" :aria-label="t('common.loading')"><span class="sr-only">{{ t('common.loading') }}</span></div>
+    </div>
     <p v-if="fallback && !failed" class="uo-note">{{ t('payment.qrFallbackHint') }}</p>
   </div>
   <div v-if="details.length" class="uo-stack uo-compact">

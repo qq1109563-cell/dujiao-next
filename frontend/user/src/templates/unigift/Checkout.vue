@@ -117,11 +117,13 @@ const alertId = computed(() => {
               <OrderGuestFields v-model:email="guestEmail" v-model:secret="guestPassword" creating
                 :invalid-email="!guestEmailValid" :disabled="submitting" :show-errors="submitAttempted" />
               <p class="uo-note">{{ t('unigift.orders.guestInfo') }}</p>
-              <div v-if="guestCaptchaEnabled" class="uo-field uo-captcha" role="group" :aria-label="t('auth.common.captchaLabel')">
-                {{ t('auth.common.captchaLabel') }}
-                <ImageCaptcha v-if="captchaProvider === 'image'" ref="guestImageCaptchaRef" v-model="guestCaptchaPayload"
+              <div v-if="guestCaptchaEnabled" class="uo-field uo-captcha"
+                :class="captchaProvider === 'image' ? 'uo-captcha--image' : 'uo-captcha--turnstile'"
+                role="group" :aria-label="t('auth.common.captchaLabel')">
+                <span class="uo-captcha__label">{{ t('auth.common.captchaLabel') }}</span>
+                <ImageCaptcha v-if="captchaProvider === 'image'" class="uo-captcha__image" ref="guestImageCaptchaRef" v-model="guestCaptchaPayload"
                   :disabled="submitting" @config-stale="handleGuestCaptchaConfigStale" />
-                <TurnstileCaptcha v-else-if="captchaProvider === 'turnstile'" ref="guestTurnstileRef"
+                <TurnstileCaptcha v-else-if="captchaProvider === 'turnstile'" class="uo-captcha__turnstile" ref="guestTurnstileRef"
                   v-model="guestTurnstileToken" :site-key="guestTurnstileSiteKey" />
               </div>
             </template>

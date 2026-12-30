@@ -259,6 +259,7 @@ html:has(.ug-art-preview[open]) { overflow: hidden; }
 }
 @media (max-width: 880px) {
   .ug-detail { padding-top: 2px; }
+  .unigift.ug-route-product-detail .ug-detail { padding-bottom: calc(var(--ug-detail-bar, 132px) + 32px); }
   .ug-detail__layout { grid-template-columns: minmax(0,1fr); gap: clamp(17px, 5vw, 26px); }
   .ug-detail__media { position: static; width: min(100%, 500px); margin-inline: auto; }
   .ug-detail__toolbar { margin-bottom: 5px; }
@@ -296,7 +297,7 @@ html:has(.ug-art-preview[open]) { overflow: hidden; }
   .ug-detail__controls { flex: 0 1 auto; flex-wrap: wrap; gap: 8px; margin-left: auto; }
   .ug-detail__controls .ug-button { min-height: 46px; padding-inline: 18px; white-space: normal; }
   /* Page styles can arrive before the shared .unigift .ug-button rule on a direct visit. */
-  .ug-detail__controls .ug-button.ug-detail__cart { flex: none; width: 46px; padding: 0; }
+  .ug-detail__controls .ug-button.ug-detail__cart { flex: none; width: 46px; padding: 0; color: var(--ug-text); background: var(--ug-surface); border: 1px solid #d2d2da; }
   .ug-detail__cart svg { flex: none; }
   .ug-detail__cart span { display: none; }
   .ug-detail__amount { display: grid; gap: 2px; }

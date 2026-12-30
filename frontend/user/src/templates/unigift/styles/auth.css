@@ -41,8 +41,8 @@
   min-width: 0;
   margin: 0;
   padding: 0 14px;
-  border: 1px solid #c6c6ce;
-  border-radius: 14px;
+  border: 1px solid var(--ug-border-input);
+  border-radius: var(--ug-radius-control);
   color: var(--ug-text);
   background: #fbfbfd;
   font: inherit;
@@ -93,7 +93,7 @@
 .ug-access__address select { appearance: none; padding-right: 34px; text-overflow: ellipsis; }
 .ug-access__domain svg { position: absolute; top: 16px; right: 10px; pointer-events: none; }
 .ug-access__code { grid-template-columns: minmax(0,1fr) auto; }
-.ug-access .ug-access__code .ug-button { padding-inline: 16px; font-size: 14px; min-width: 100px; border-radius: 14px; }
+.ug-access .ug-access__code .ug-button { padding-inline: 16px; font-size: 14px; min-width: 100px; border-radius: var(--ug-radius-control); }
 .ug-access__captcha { grid-template-columns: minmax(0,1fr) 112px; gap: 2px 10px; align-items: center; margin-top: -6px; }
 .ug-access__captcha > div, .ug-access__captcha > div > div { display: contents; }
 .ug-access__captcha input { grid-area: 2/1; }
@@ -118,7 +118,7 @@
 .ug-access__links { flex-direction: column; text-align: center; gap: 0; padding: 10px 10px 0; font-size: 14px; }
 @container (max-width: 410px) {
   .ug-access__nav { padding: 0 0 6px; }
-  .ug-access__sheet { padding: 24px 20px; border-radius: 23px; }
+  .ug-access__sheet { padding: 24px 20px; border-radius: 20px; }
   .ug-access__sheet header { margin-bottom: 20px; }
   .ug-access__form { row-gap: 15px; }
   .ug-access__address { grid-template-columns: minmax(0,1fr); }

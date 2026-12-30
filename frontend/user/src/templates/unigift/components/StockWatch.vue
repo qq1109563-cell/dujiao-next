@@ -6,15 +6,15 @@ import { useStockWatch } from '../useStockWatch'
 const props = defineProps<{ slug: string; prominent?: boolean }>()
 const store = useStockWatch()
 const { t } = useI18n()
-const saved = computed(() => store.watched.includes(props.slug))
+const watching = computed(() => store.watched.includes(props.slug))
 </script>
 
 <template>
   <div class="ug-watch" :class="{ 'ug-watch--prominent': prominent }">
-    <button type="button" :aria-pressed="saved" @click="store.toggle(slug)">
-      <component :is="saved ? BellRing : Bell" :size="15" aria-hidden="true" />{{ t(saved ? 'unigift.watching' : 'unigift.watch') }}
+    <button type="button" :aria-pressed="watching" :title="!watching ? t('unigift.watchInfo') : undefined" @click="store.toggle(slug)">
+      <component :is="watching ? BellRing : Bell" :size="15" aria-hidden="true" />{{ t(watching ? 'unigift.watching' : 'unigift.watch') }}
     </button>
-    <p v-if="saved" role="status">{{ t(store.sessionOnly ? 'unigift.temporary' : 'unigift.watchInfo') }}</p>
+    <p v-if="watching" role="status">{{ t(store.sessionOnly ? 'unigift.temporary' : 'unigift.watchInfo') }}</p>
   </div>
 </template>
 

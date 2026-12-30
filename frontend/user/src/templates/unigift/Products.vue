@@ -33,6 +33,8 @@ const inStock = computed(() => route.query.in_stock === '1')
 const narrowed = computed(() => Boolean(inStock.value || searchQuery.value.trim() || selectedCategory.value))
 const paged = computed(() => totalPages.value > 1)
 const matches = computed(() => paged.value ? products.value : matchingFaces(products.value, searchQuery.value, total.value))
+const showStockFilter = computed(() => loading.value || paged.value || inStock.value ||
+  matches.value.some(item => offerState(item, siteCurrency.value) === 'ready'))
 const visible = computed(() => catalogPage(matches.value, siteCurrency.value, inStock.value))
 const noStock = computed(() => inStock.value && products.value.length > 0 && !visible.value.length)
 const allPending = computed(() => !paged.value && matches.value.length > 0 && !narrowed.value &&
@@ -100,7 +102,7 @@ onUnmounted(cleanup)
       <span role="status" aria-atomic="true">{{ loading ? t('common.loading') : counts }}</span>
       <div>
         <button v-if="narrowed" type="button" class="ug-clear-filters" @click="reset">{{ t('unigift.catalog.clear') }}</button>
-        <button type="button" class="ug-stock-filter" :aria-pressed="inStock" @click="toggleStock">
+        <button v-if="showStockFilter" type="button" class="ug-stock-filter" :aria-pressed="inStock" @click="toggleStock">
           <span><Check v-if="inStock" :size="13" :stroke-width="3" aria-hidden="true" /></span>
           {{ t(paged ? 'unigift.catalog.stockPage' : 'unigift.catalog.stock') }}
         </button>
